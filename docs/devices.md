@@ -57,6 +57,17 @@ the receiver is the only route to the mouse.
 
 Status: **only enumerated; battery availability unknown.**
 
+A second device, `3542:1000` "MOMENTUM 4", appeared in a later enumeration, with interfaces
+`0001:0000` (33/33/0, undefined generic desktop usage), `000B:0005` (3/2/0, telephony) and `000C:0001`
+(3/0/0, consumer control). It is not yet known how that device is connected (the headphones over USB cable,
+or the dongle presenting itself under another ID). The 33-byte in/out interface is a candidate for state
+including battery, protocol unknown.
+
+Descriptor check (`--caps 3542:1000`, read-only): **no standard HID battery usage.** The device declares
+headset buttons (telephony: hook switch/mute, report 2; consumer control: play/pause, next/previous, volume,
+report 1) and one vendor-style interface with input and output report 16 (usage 0001:0000, 32 data bytes).
+That last one is the only place a battery value could be, and it is a proprietary protocol.
+
 Interfaces seen (usage page:usage, in/out/feature report lengths):
 
 | Usage | In/Out/Feat | Likely role |
@@ -71,11 +82,61 @@ Interfaces seen (usage page:usage, in/out/feature report lengths):
 No standard HID battery usage (usage page 0x06) is exposed. A battery value, if the dongle reports one,
 would be in a vendor interface, which needs a passive capture before any request is sent.
 
-## Aula keyboard
+## Aula F75 Max over Bluetooth LE (Windows battery property)
 
-Status: **not probed.** The keyboard was not connected during the probe, so its absence from the
-enumeration says nothing about support. Re-run `probe_hidpp.py` with it connected (and note whether it is
-wired, 2.4 GHz dongle or Bluetooth). Model still needed.
+Status: **works in the widget.** The app reads the value Windows keeps for the paired keyboard and shows it
+next to a keyboard icon (89% seen). Not compared with the keyboard's own indicator.
+
+Keyboard model: AULA F75 Max (Windows shows it as "AULA F75Max-3"). Paired directly with Windows over
+Bluetooth LE. Querying the Bluetooth devices' PnP property `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2`
+(with `Get-PnpDeviceProperty`, read-only) returned **90** for it. The key is not officially documented and
+is known here from memory of community scripts; its presence for this keyboard is what was observed.
+
+Not yet verified: that 90 matches the keyboard's own battery indicator, how often Windows refreshes the
+value, what the property does while the keyboard is asleep or disconnected, and whether charging is
+reported anywhere (assume unknown). A paired Logitech MX Master 2S showed no value for the same property.
+
+Over Bluetooth the keyboard shows up as HID interfaces with an **empty product name** (so it cannot be matched
+by name): keyboard (`0001:0006`, twice), mouse, system control and consumer control, no vendor interfaces.
+`probe_hidpp.py --paths` shows that every interface path has the shape
+`\\?\hid#{00001812-0000-1000-8000-00805f9b34fb}_dev_vid&0105ac_pid&024f_rev&0138_<12 hex address>&colNN#...`:
+the HID-over-GATT service GUID plus the keyboard's Bluetooth address. The same 12 digits are in the Bluetooth
+device's instance ID (`DEV_<12 hex>`), which is how the app links a Bluetooth battery reading to its HID
+interfaces and so to an icon. The address is used only in memory and is never printed or stored.
+
+The 2.4 GHz dongle, by contrast, exposes **no** battery (see the next section), so battery readout needs the
+keyboard connected over Bluetooth.
+
+## Aula keyboard via 2.4 GHz dongle, 05AC:024F ("2.4G Dongle")
+
+Status: **enumerated only; battery source unknown.** Bluetooth pairing was not possible, so only the
+2.4 GHz dongle was probed. The exact keyboard model is still needed.
+
+The dongle reports Apple's vendor ID (05AC) with a generic keyboard product ID, which is common for cheap
+keyboards that reuse an ID; it does not identify the maker. Interfaces (usage page:usage, in/out/feature):
+
+| Usage | In/Out/Feat | Likely role |
+|---|---|---|
+| 0001:0006 | 9/2/0 | boot keyboard (with LED output) |
+| 0001:0006 | 16/0/0 | second keyboard collection (N-key rollover) |
+| 0001:0002 | 6/0/0 | mouse |
+| 0001:000E | 9/0/0 | unidentified generic desktop usage |
+| 0001:0080 | 2/0/0 | system control |
+| 000C:0001 | 3/0/0 | consumer control (media keys) |
+| FF60:0061 | 33/33/0 | vendor; this exact page/usage pair is what QMK/VIA firmware uses for "raw HID" (not confirmed here) |
+| FF59:0061 | 65/65/0 | vendor, 64-byte reports, purpose unknown |
+| FFFF:0001 | 4/0/0 | vendor, purpose unknown |
+
+Descriptor check (`probe_hidpp.py --caps 05AC:024F`, read-only): **no standard HID battery usage anywhere**
+(no Generic Device Controls 0x0006, no Battery System 0x0085). Declared usages: pointer (X, Y, wheel, 3 buttons),
+keyboard (0007 keys, modifiers, LED output 0008), N-key rollover keys, a digitizer-like collection (0001:000E
+with 000D:0048), system control, consumer control, and three vendor interfaces:
+`FF59:0061` (in `FF59:0062`, out `FF59:0063`, 64-byte reports), `FF60:0061` (in `FF60:0062`, out `FF60:0063`,
+32-byte) and `FFFF:0001` (input report 5, 3 data bytes, unknown purpose).
+
+Conclusion per the project rule: there is no standard battery report over this dongle, so it is **not
+supported** in 2.4 GHz mode. Anything vendor-specific would need a deliberate, documented
+reverse-engineering session. Over Bluetooth the battery is available through Windows (previous section).
 
 ## Other HID devices on the host (not targets)
 

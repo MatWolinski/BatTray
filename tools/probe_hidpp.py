@@ -12,6 +12,21 @@ Usage:
     py tools\\probe_hidpp.py
     py tools\\probe_hidpp.py --hidpp
     py tools\\probe_hidpp.py --battery
+    py tools\\probe_hidpp.py --caps 05AC:024F
+    py tools\\probe_hidpp.py --listen 05AC:024F --seconds 60
+    py tools\\probe_hidpp.py --paths 05AC:024F
+
+--paths VID[:PID] prints the shape of the matching interfaces' device paths with every long hex run replaced
+by <hex>, so the structure can be shared without exposing Bluetooth addresses or other identifiers.
+
+--listen VID[:PID] passively prints the input reports a device sends by itself, for --seconds seconds. It opens
+interfaces for reading only and never writes. It deliberately skips keyboards, mice and consumer-control
+collections (only vendor-defined interfaces and undefined-usage ones are listened to), so typed keys are never
+captured. Press Fn combinations or change volume/modes on the device while it runs.
+
+--caps VID[:PID] lists which usages the matching interfaces declare for their input, output and feature
+reports (read from the device's report descriptor; nothing is sent and nothing is opened for I/O). It shows
+whether a device declares a standard HID battery usage (Generic Device Controls 0x0006 / Battery System 0x0085).
 
 --battery additionally sends read-only requests to receiver slot 1: the device name (feature 0x0005,
 functions 0 and 1) and UnifiedBattery (0x1004, functions 0 and 1). Nothing is written or changed.
@@ -20,6 +35,8 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+import re
+import struct
 import sys
 from ctypes import wintypes
 
@@ -178,6 +195,10 @@ def _load_dlls():
     hid.HidD_GetAttributes.argtypes = [V, P(HIDD_ATTRIBUTES)]
     hid.HidD_GetPreparsedData.argtypes = [V, P(V)]
     hid.HidD_FreePreparsedData.argtypes = [V]
+    for name in ("HidP_GetButtonCaps", "HidP_GetValueCaps"):
+        fn = getattr(hid, name)
+        fn.argtypes = [ctypes.c_int, V, P(wintypes.USHORT), V]
+        fn.restype = ctypes.c_long
     hid.HidP_GetCaps.argtypes = [V, P(HIDP_CAPS)]
     hid.HidP_GetCaps.restype = ctypes.c_long
     hid.HidD_GetProductString.argtypes = [V, V, wintypes.ULONG]
@@ -278,9 +299,10 @@ def is_hidpp_long_interface(d: HidInterface) -> bool:
 class Channel:
     """Overlapped read/write on one HID++ interface, with a read timeout."""
 
-    def __init__(self, k32, d: HidInterface):
+    def __init__(self, k32, d: HidInterface, writable: bool = True):
         self.k32, self.d = k32, d
-        self.handle = k32.CreateFileW(d.path, GENERIC_READ | GENERIC_WRITE,
+        access = GENERIC_READ | (GENERIC_WRITE if writable else 0)
+        self.handle = k32.CreateFileW(d.path, access,
                                       FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING,
                                       FILE_FLAG_OVERLAPPED, None)
         if self.handle in (None, INVALID_HANDLE):
@@ -476,6 +498,161 @@ def probe_battery(k32, interfaces) -> None:
             chan.close()
 
 
+CAPS_RECORD_SIZE = 72          # sizeof(HIDP_BUTTON_CAPS) == sizeof(HIDP_VALUE_CAPS) on 32 and 64-bit
+REPORT_TYPES = ((0, "input"), (1, "output"), (2, "feature"))
+BATTERY_PAGES = {0x0006: "Generic Device Controls", 0x0085: "Battery System"}
+
+
+def parse_caps(buffer: bytes, count: int):
+    """Decodes HIDP_BUTTON_CAPS / HIDP_VALUE_CAPS records into (usage_page, report_id, usage_min, usage_max).
+    Both structs share the layout of these fields: page @0, report id @2, IsRange @12, usage (range) @56."""
+    records = []
+    for i in range(count):
+        raw = buffer[i * CAPS_RECORD_SIZE:(i + 1) * CAPS_RECORD_SIZE]
+        page, report_id = struct.unpack_from("<HB", raw, 0)
+        if raw[12]:                                        # IsRange
+            low, high = struct.unpack_from("<HH", raw, 56)
+        else:
+            low = high = struct.unpack_from("<H", raw, 56)[0]
+        records.append((page, report_id, low, high))
+    return records
+
+
+def _read_caps(hid, pre, kind, report_type, count):
+    if not count:
+        return []
+    buf = ctypes.create_string_buffer(CAPS_RECORD_SIZE * count)
+    n = wintypes.USHORT(count)
+    fn = hid.HidP_GetButtonCaps if kind == "button" else hid.HidP_GetValueCaps
+    if fn(report_type, buf, ctypes.byref(n), pre) != HIDP_STATUS_SUCCESS:
+        return []
+    return parse_caps(buf.raw, n.value)
+
+
+def dump_caps(k32, hid, interfaces, selector: str) -> None:
+    vid_text, _, pid_text = selector.partition(":")
+    vid = int(vid_text, 16)
+    pid = int(pid_text, 16) if pid_text else None
+    targets = [d for d in interfaces if d.vid == vid and (pid is None or d.pid == pid)]
+    print(f"Descriptor usages for {selector} (read-only; nothing is sent to the device).\n")
+    if not targets:
+        print("No matching interface found.")
+        return
+
+    for d in targets:
+        print(f"== {d.vid:04X}:{d.pid:04X}  {d.product}  (top-level {d.usage_page:04X}:{d.usage:04X}, "
+              f"in/out/feat {d.in_len}/{d.out_len}/{d.feat_len})")
+        handle = k32.CreateFileW(d.path, 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, 0, None)
+        if handle in (None, INVALID_HANDLE):
+            print("   cannot query")
+            continue
+        try:
+            pre = ctypes.c_void_p()
+            if not hid.HidD_GetPreparsedData(handle, ctypes.byref(pre)):
+                print("   no descriptor available")
+                continue
+            try:
+                caps = HIDP_CAPS()
+                if hid.HidP_GetCaps(pre, ctypes.byref(caps)) != HIDP_STATUS_SUCCESS:
+                    print("   no capabilities available")
+                    continue
+                counts = {
+                    0: (caps.NumberInputButtonCaps, caps.NumberInputValueCaps),
+                    1: (caps.NumberOutputButtonCaps, caps.NumberOutputValueCaps),
+                    2: (caps.NumberFeatureButtonCaps, caps.NumberFeatureValueCaps),
+                }
+                for report_type, label in REPORT_TYPES:
+                    n_buttons, n_values = counts[report_type]
+                    entries = (_read_caps(hid, pre, "button", report_type, n_buttons)
+                               + _read_caps(hid, pre, "value", report_type, n_values))
+                    for page, report_id, low, high in sorted(entries):
+                        usage = f"{low:04X}" if low == high else f"{low:04X}-{high:04X}"
+                        note = f"  <-- {BATTERY_PAGES[page]}" if page in BATTERY_PAGES else ""
+                        print(f"   {label:<7} report {report_id:<3} usage {page:04X}:{usage}{note}")
+            finally:
+                hid.HidD_FreePreparsedData(pre)
+        finally:
+            k32.CloseHandle(handle)
+
+
+def is_listenable(d: HidInterface) -> bool:
+    """Vendor-defined (page >= 0xFF00) or undefined-usage interfaces only: never keyboards, mice or media keys."""
+    return d.in_len > 0 and (d.usage_page >= 0xFF00 or d.usage == 0)
+
+
+def listen(k32, interfaces, selector: str, seconds: int) -> None:
+    import threading
+    import time
+
+    vid_text, _, pid_text = selector.partition(":")
+    vid = int(vid_text, 16)
+    pid = int(pid_text, 16) if pid_text else None
+    matching = [d for d in interfaces if d.vid == vid and (pid is None or d.pid == pid)]
+    targets = [d for d in matching if is_listenable(d)]
+
+    print(f"Passive listen on {selector} for {seconds} s. Read-only: nothing is written to the device.")
+    for d in matching:
+        state = "listening" if d in targets else "skipped (standard input device)"
+        print(f"   {d.usage_page:04X}:{d.usage:04X}  in {d.in_len}: {state}")
+    if not targets:
+        print("Nothing to listen to.")
+        return
+    print("\nNow press Fn combinations / change volume or modes on the device. Reports appear below.\n")
+
+    lock = threading.Lock()
+    start = time.monotonic()
+    counts = {}
+
+    def worker(d: HidInterface):
+        try:
+            chan = Channel(k32, d, writable=False)
+        except OSError as e:
+            with lock:
+                print(f"   {d.usage_page:04X}:{d.usage:04X}: cannot open (Win32 error {e.errno})")
+            return
+        try:
+            while time.monotonic() - start < seconds:
+                report = chan.read(300)
+                if report is None:
+                    continue
+                with lock:
+                    counts[d] = counts.get(d, 0) + 1
+                    print(f"{time.monotonic() - start:6.1f}s  {d.usage_page:04X}:{d.usage:04X}  "
+                          f"id {report[0]:<3}  {report.hex(' ')}")
+        finally:
+            chan.close()
+
+    threads = [threading.Thread(target=worker, args=(d,), daemon=True) for d in targets]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    print("\nDone. Reports seen per interface:")
+    for d in targets:
+        print(f"   {d.usage_page:04X}:{d.usage:04X}: {counts.get(d, 0)}")
+
+
+def redact_path(path: str) -> str:
+    """Keeps {GUIDs} (they identify the transport, e.g. HID over GATT) and hides other long hex runs."""
+    parts = re.split(r"(\{[^}]*\})", path)
+    return "".join(p if p.startswith("{") else re.sub(r"[0-9A-Fa-f]{10,}", "<hex>", p) for p in parts)
+
+
+def show_paths(interfaces, selector: str) -> None:
+    vid_text, _, pid_text = selector.partition(":")
+    vid = int(vid_text, 16)
+    pid = int(pid_text, 16) if pid_text else None
+    matching = [d for d in interfaces if d.vid == vid and (pid is None or d.pid == pid)]
+    print(f"Device path shapes for {selector} (long hex runs hidden; nothing is sent to the device).\n")
+    for d in matching:
+        has_address = bool(re.search(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{12}(?![0-9A-Fa-f])", d.path))
+        print(f"{d.usage_page:04X}:{d.usage:04X}  12-hex address in path: {'yes' if has_address else 'no'}")
+        print(f"   {redact_path(d.path)}")
+    if not matching:
+        print("No matching interface found.")
+
+
 def list_devices(interfaces) -> None:
     print("VID:PID   UsagePage:Usage  In/Out/Feat  Product")
     for d in interfaces:
@@ -489,13 +666,26 @@ def main() -> int:
                         help="send IRoot.GetFeature questions to Logitech HID++ interfaces")
     parser.add_argument("--battery", action="store_true",
                         help="read device name and UnifiedBattery (0x1004) status from receiver slot 1")
+    parser.add_argument("--caps", metavar="VID[:PID]",
+                        help="list the usages declared by matching interfaces (hex), e.g. 05AC:024F")
+    parser.add_argument("--listen", metavar="VID[:PID]",
+                        help="passively print reports the device sends by itself (vendor interfaces only)")
+    parser.add_argument("--seconds", type=int, default=60, help="how long --listen runs (default 60)")
+    parser.add_argument("--paths", metavar="VID[:PID]",
+                        help="show the structure of device paths (long hex runs hidden), e.g. 05AC:024F")
     args = parser.parse_args()
     if sys.platform != "win32":
         print("Run this on Windows: it needs hid.dll.", file=sys.stderr)
         return 1
     k32, hid, sa = _load_dlls()
     interfaces = enumerate_interfaces(k32, hid, sa)
-    if args.battery:
+    if args.paths:
+        show_paths(interfaces, args.paths)
+    elif args.listen:
+        listen(k32, interfaces, args.listen, args.seconds)
+    elif args.caps:
+        dump_caps(k32, hid, interfaces, args.caps)
+    elif args.battery:
         probe_battery(k32, interfaces)
     elif args.hidpp:
         probe_hidpp(k32, interfaces)
