@@ -20,6 +20,8 @@ internal sealed class TrayContext : ApplicationContext
     private SettingsPanel? _panel;
 
     private readonly List<DeviceState> _devices = new();                       // seen this session, first seen first
+    // A device is present while it has a reading (Last); it is dropped after a few misses. The on/off choice per
+    // name lives in settings, so a device that comes back keeps it.
     private readonly Dictionary<string, DeviceKind> _kinds = new();            // icon kind per device name
     private LogitechConnection? _logitech;
     private string? _logitechDisabledName;   // the HID++ device is switched off in settings: do not open or poll it
@@ -76,11 +78,14 @@ internal sealed class TrayContext : ApplicationContext
 
     private void OpenPanel()
     {
-        _panel = new SettingsPanel(_settings, LiveText, ApplySettings,
+        _panel = new SettingsPanel(_settings, PresentDeviceNames(), LiveText, ApplySettings,
             refresh: () => _ = RefreshAsync(), exit: ExitThread);
         _panel.FormClosed += (_, _) => _panel = null;
         _panel.ShowNear(_widget.ScreenBounds);
     }
+
+    /// <summary>Devices found right now (or switched off by the user while present), in first-seen order.</summary>
+    private List<string> PresentDeviceNames() => _devices.Where(d => d.Last is not null).Select(d => d.Name).ToList();
 
     private string? LiveText(string deviceName) =>
         _devices.FirstOrDefault(d => d.Name == deviceName)?.Last?.Percent is int percent ? $"{percent}%" : null;
@@ -141,8 +146,9 @@ internal sealed class TrayContext : ApplicationContext
                 state.Record(reading.Status);
             }
 
-            // A device seen earlier that gave no reading this time counts as a miss.
-            foreach (var missing in _devices.Where(d => !readings.ContainsKey(d.Name)))
+            // A device seen earlier that gave no reading this time counts as a miss. The HID++ device the user
+            // switched off is not polled at all, so its silence says nothing: keep its last state.
+            foreach (var missing in _devices.Where(d => !readings.ContainsKey(d.Name) && d.Name != _logitechDisabledName))
                 missing.Record(null);
 
             Render();
@@ -186,6 +192,7 @@ internal sealed class TrayContext : ApplicationContext
                     {
                         found.Connection.Dispose();   // seen before and switched off: do not keep it open
                         _logitechDisabledName = found.Name;
+                        readings[found.Name] = (found.Kind, found.Status);   // present, so the panel can list it
                         return;
                     }
                     _logitech = new LogitechConnection(found.Driver, found.Connection, found.Name, found.Kind);
@@ -221,15 +228,16 @@ internal sealed class TrayContext : ApplicationContext
 
     private void Render()
     {
-        var items = _devices
+        var present = _devices.Where(d => d.Last is not null).ToList();
+        var items = present
             .Where(d => IsEnabled(d.Name))
             .Select(d => new WidgetItem(d.Name, d.Kind, d.Last?.Percent, d.Last?.IsCharging ?? false))
             .ToList();
 
         if (items.Count == 0)
         {
-            // Everything is off, or nothing was found: show the stand-in so the settings stay reachable.
-            bool allOff = _settings.Devices.Count > 0 && !_settings.Devices.Values.Any(on => on);
+            // Everything found is off, or nothing was found: show the stand-in so the settings stay reachable.
+            bool allOff = present.Count > 0;
             _widget.ShowPlaceholder(Strings.Get(allOff ? "TooltipAllDisabled" : "TooltipNoDevice"));
             return;
         }

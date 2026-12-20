@@ -22,7 +22,7 @@ internal sealed class SettingsPanel : Form
     private static readonly Color SegmentOn = Color.FromArgb(0, 120, 212);
     private bool _ready;
 
-    public SettingsPanel(PeritraySettings settings, Func<string, string?> liveText,
+    public SettingsPanel(PeritraySettings settings, IReadOnlyList<string> deviceNames, Func<string, string?> liveText,
         Action changed, Action refresh, Action exit)
     {
         _settings = settings;
@@ -59,12 +59,12 @@ internal sealed class SettingsPanel : Form
 
         // Devices
         root.Controls.Add(Heading(Strings.Get("PanelDevices")));
-        if (_settings.Devices.Count == 0)
+        if (deviceNames.Count == 0)
             root.Controls.Add(new Label { Text = Strings.Get("PanelNoDevices"), AutoSize = true, ForeColor = _muted,
                 Margin = new Padding(0, 2, 0, S(10)) });
         // A plain panel with explicit bounds: name on the left, live percentage right-aligned in its own column.
         int rowHeight = S(26), valueWidth = S(56), contentWidth = S(ContentWidth);   // 56 fits "100%"
-        var names = _settings.Devices.Keys.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var names = deviceNames.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
         var devices = new Panel
         {
             Size = new Size(contentWidth, rowHeight * names.Count),
@@ -77,7 +77,7 @@ internal sealed class SettingsPanel : Form
             var box = new CheckBox
             {
                 Text = device,
-                Checked = _settings.Devices[device],
+                Checked = !_settings.Devices.TryGetValue(device, out bool on) || on,
                 Bounds = new Rectangle(0, row * rowHeight, contentWidth - valueWidth, rowHeight),
                 AutoEllipsis = true,
                 FlatStyle = FlatStyle.Flat,
