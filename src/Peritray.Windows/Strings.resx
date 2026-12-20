@@ -18,6 +18,7 @@
   <data name="UnitMinutes" xml:space="preserve"><value>{0} min</value></data>
   <data name="TooltipAllDisabled" xml:space="preserve"><value>Wszystkie urządzenia są wyłączone. Kliknij prawym przyciskiem, aby to zmienić.</value></data>
   <data name="TooltipNoDevice" xml:space="preserve"><value>Nie wykryto urządzeń. Kliknij prawym przyciskiem, aby otworzyć ustawienia.</value></data>
+  <data name="PanelLanguage" xml:space="preserve"><value>Język</value></data>
   <data name="MenuRefresh" xml:space="preserve"><value>Odśwież</value></data>
   <data name="MenuExit" xml:space="preserve"><value>Zakończ</value></data>
 </root>

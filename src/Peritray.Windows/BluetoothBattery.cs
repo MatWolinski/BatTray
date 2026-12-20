@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Text.RegularExpressions;
+using Peritray.Core;
 
 namespace Peritray.Windows;
 
@@ -9,26 +9,38 @@ namespace Peritray.Windows;
 /// sent to any device. The property key is not officially documented (it is the one community scripts use),
 /// so a device simply does not show up here if Windows has no value for it.
 /// </summary>
+/// <remarks>
+/// The value is not always on the device node: a headset's battery sits on its "Hands-Free AG" node, whose class
+/// is System, so every node under the Bluetooth enumerators is read, whatever its class.
+/// </remarks>
 internal static class BluetoothBattery
 {
-    /// <param name="Address">The 12-hex-digit Bluetooth address, used only to match the device with its HID
-    /// interfaces in memory. It is personal data: never display, log or store it.</param>
-    public sealed record Reading(string Name, int Percent, string? Address);
-
-    private static readonly Guid BluetoothClass = new("e0cbf06c-cd8b-4647-bb8a-263b43f0f974");
+    private static readonly string[] Enumerators = { "BTHENUM", "BTHLE" };
     private static readonly DevPropKey Battery = new(new Guid("104ea319-6ee2-4701-bd47-8ddbf425bbe5"), 2);
     private static readonly DevPropKey FriendlyName = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 14);
     private static readonly DevPropKey DeviceDesc = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 2);
 
-    private const uint DigcfPresent = 0x2;
+    private const uint DigcfPresent = 0x2, DigcfAllClasses = 0x4;
 
-    /// <summary>Present Bluetooth devices that currently have a battery value. Never throws.</summary>
-    public static IReadOnlyList<Reading> ReadAll()
+    /// <summary>One reading per present Bluetooth device that has a battery value. Never throws.</summary>
+    public static IReadOnlyList<BluetoothBatteryReading> ReadAll()
     {
-        var result = new List<Reading>();
-        var classGuid = BluetoothClass;
-        IntPtr set = SetupDiGetClassDevsW(ref classGuid, null, IntPtr.Zero, DigcfPresent);
-        if (set == new IntPtr(-1)) return result;
+        try
+        {
+            var nodes = new List<BluetoothNode>();
+            foreach (var enumerator in Enumerators) CollectNodes(enumerator, nodes);
+            return BluetoothBatteryNodes.Aggregate(nodes);
+        }
+        catch (Exception)
+        {
+            return Array.Empty<BluetoothBatteryReading>();
+        }
+    }
+
+    private static void CollectNodes(string enumerator, List<BluetoothNode> nodes)
+    {
+        IntPtr set = SetupDiGetClassDevsW(IntPtr.Zero, enumerator, IntPtr.Zero, DigcfPresent | DigcfAllClasses);
+        if (set == new IntPtr(-1)) return;
 
         try
         {
@@ -37,36 +49,24 @@ internal static class BluetoothBattery
                 var info = new DevInfoData { Size = (uint)Marshal.SizeOf<DevInfoData>() };
                 if (!SetupDiEnumDeviceInfo(set, i, ref info)) break;
 
-                if (ReadBytes(set, ref info, Battery, 1) is not { } value) continue;
-                int percent = value[0];
-                if (percent > 100) continue;
+                var id = new StringBuilder(512);
+                if (!SetupDiGetDeviceInstanceIdW(set, ref info, id, (uint)id.Capacity, out _)) continue;
 
                 string? name = ReadString(set, ref info, FriendlyName) ?? ReadString(set, ref info, DeviceDesc);
-                if (!string.IsNullOrWhiteSpace(name)) result.Add(new Reading(name.Trim(), percent, ReadAddress(set, ref info)));
+                nodes.Add(new BluetoothNode(id.ToString(), name, ReadByte(set, ref info, Battery)));
             }
         }
         finally
         {
             SetupDiDestroyDeviceInfoList(set);
         }
-        return result;
     }
 
-    private static string? ReadAddress(IntPtr set, ref DevInfoData info)
+    private static int? ReadByte(IntPtr set, ref DevInfoData info, DevPropKey key)
     {
-        // Instance IDs look like BTHLE\DEV_<12 hex digits>\...; the same digits appear in the paths of the
-        // device's HID interfaces.
-        var id = new StringBuilder(512);
-        if (!SetupDiGetDeviceInstanceIdW(set, ref info, id, (uint)id.Capacity, out _)) return null;
-        var match = Regex.Match(id.ToString(), "DEV_([0-9A-Fa-f]{12})");
-        return match.Success ? match.Groups[1].Value : null;
-    }
-
-    private static byte[]? ReadBytes(IntPtr set, ref DevInfoData info, DevPropKey key, int size)
-    {
-        var buffer = new byte[Math.Max(size, 8)];
+        var buffer = new byte[8];
         return SetupDiGetDevicePropertyW(set, ref info, ref key, out _, buffer, (uint)buffer.Length, out _, 0)
-            ? buffer
+            ? buffer[0]
             : null;
     }
 
@@ -97,17 +97,17 @@ internal static class BluetoothBattery
     }
 
     [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr SetupDiGetClassDevsW(ref Guid classGuid, string? enumerator, IntPtr parent, uint flags);
+    private static extern IntPtr SetupDiGetClassDevsW(IntPtr classGuid, string? enumerator, IntPtr parent, uint flags);
 
     [DllImport("setupapi.dll", SetLastError = true)]
     private static extern bool SetupDiEnumDeviceInfo(IntPtr set, uint index, ref DevInfoData info);
 
+    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool SetupDiGetDeviceInstanceIdW(IntPtr set, ref DevInfoData info, StringBuilder id, uint size, out uint required);
+
     [DllImport("setupapi.dll", SetLastError = true)]
     private static extern bool SetupDiGetDevicePropertyW(IntPtr set, ref DevInfoData info, ref DevPropKey key,
         out uint propertyType, byte[] buffer, uint bufferSize, out uint requiredSize, uint flags);
-
-    [DllImport("setupapi.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool SetupDiGetDeviceInstanceIdW(IntPtr set, ref DevInfoData info, StringBuilder id, uint size, out uint required);
 
     [DllImport("setupapi.dll", SetLastError = true)]
     private static extern bool SetupDiDestroyDeviceInfoList(IntPtr set);

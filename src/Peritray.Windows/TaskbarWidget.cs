@@ -67,6 +67,13 @@ internal sealed class TaskbarWidget : Form
 
     protected override bool ShowWithoutActivation => true;
 
+    /// <summary>
+    /// Where the widget really is on screen. The window is moved with UpdateLayeredWindow, which does not keep
+    /// <see cref="Control.Bounds"/> up to date, so anything anchored to the widget must use this instead.
+    /// </summary>
+    public Rectangle ScreenBounds =>
+        IsHandleCreated && GetWindowRect(Handle, out var r) ? Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : Bounds;
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
@@ -175,16 +182,37 @@ internal sealed class TaskbarWidget : Form
         }
 
         float s = DeviceDpi / 96f;
+        using var font = new Font("Segoe UI", 14 * s, FontStyle.Bold, GraphicsUnit.Pixel);
+        using var format = (StringFormat)StringFormat.GenericTypographic.Clone();   // no hidden left padding
+        format.LineAlignment = StringAlignment.Center;
+        format.FormatFlags |= StringFormatFlags.NoWrap;
+
+        // Sized from the widest possible text, so the widget does not resize as digits change.
+        float textWidth;
+        using (var probe = Graphics.FromHwnd(IntPtr.Zero))
+            textWidth = MathF.Ceiling(probe.MeasureString("100%", font, PointF.Empty, format).Width) + 1;
+
         // Whole pixels only: at a fractional DPI scale a later item would start mid-pixel, and the grid-fitted
         // text then renders differently from the first one.
-        float textWidth = MathF.Round(44 * s), gap = MathF.Round(6 * s), iconGap = MathF.Round(4 * s);
+        float iconGap = MathF.Round(6 * s), columnGap = MathF.Round(10 * s);
         // Each icon gets a slot as wide as the icon itself (plus a pixel of margin), so the space between any
         // icon and its number is the same, whatever the kind.
-        float SlotWidth(DeviceKind kind) => MathF.Round((kind == DeviceKind.Mouse ? 13 : 18) * s);
+        float SlotWidth(DeviceKind kind) => MathF.Round((kind == DeviceKind.Keyboard ? 18 : 13) * s);
         float ItemWidth(WidgetItem item) => (HasGlyph(item.Kind) ? SlotWidth(item.Kind) + iconGap : 0) + textWidth;
-        int w = (int)Math.Ceiling(_items.Sum(ItemWidth) + gap * (_items.Count - 1)), h = (int)(24 * s);
 
+        // One row for one or two devices; from three on, two rows, so the widget stays narrow and does not
+        // run over the application icons on the taskbar.
+        int rows = _items.Count <= 2 ? 1 : 2;
+        int columns = (_items.Count + rows - 1) / rows;
+        float rowHeight = MathF.Round((rows == 1 ? 24 : 22) * s);
+
+        var columnWidths = new float[columns];
+        for (int i = 0; i < _items.Count; i++)
+            columnWidths[i / rows] = Math.Max(columnWidths[i / rows], ItemWidth(_items[i]));
+
+        int w = (int)Math.Ceiling(columnWidths.Sum() + columnGap * (columns - 1)), h = (int)(rowHeight * rows);
         Color fg = IsLightTaskbar() ? Color.FromArgb(32, 32, 32) : Color.White;
+
         var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(bmp))
         {
@@ -194,32 +222,35 @@ internal sealed class TaskbarWidget : Form
             // to make the entire widget hit-testable.
             g.Clear(Color.FromArgb(1, 0, 0, 0));
 
-            using var font = new Font("Segoe UI", 14 * s, FontStyle.Bold, GraphicsUnit.Pixel);
-            var format = new StringFormat { LineAlignment = StringAlignment.Center };
-
-            float x = 0;
-            foreach (var item in _items)
+            float columnX = 0;
+            for (int column = 0; column < columns; column++)
             {
-                // The icon and the number take the status colour (green charging, red low, grey unavailable).
-                Color accent = item.Percent is not int percent ? Color.Gray
-                    : item.Charging ? Color.FromArgb(46, 204, 113)
-                    : percent <= _lowBatteryPercent ? Color.FromArgb(255, 82, 82)
-                    : fg;
-
-                float textX = x;
-                if (HasGlyph(item.Kind))
+                for (int row = 0; row < rows && column * rows + row < _items.Count; row++)
                 {
-                    float slot = SlotWidth(item.Kind);
-                    g.TranslateTransform(x, 0);
-                    DrawDeviceGlyph(g, item.Kind, s, h, accent, slot);
-                    g.ResetTransform();
-                    textX += slot + iconGap;
-                }
+                    var item = _items[column * rows + row];
+                    float x = columnX, y = row * rowHeight;
 
-                using var brush = new SolidBrush(accent);
-                g.DrawString(item.Percent is int p ? $"{p}%" : "?", font, brush,
-                    new RectangleF(textX, 0, textWidth, h), format);
-                x += ItemWidth(item) + gap;
+                    // The icon and the number take the status colour (green charging, red low, grey unavailable).
+                    Color accent = item.Percent is not int percent ? Color.Gray
+                        : item.Charging ? Color.FromArgb(46, 204, 113)
+                        : percent <= _lowBatteryPercent ? Color.FromArgb(255, 82, 82)
+                        : fg;
+
+                    float textX = x;
+                    if (HasGlyph(item.Kind))
+                    {
+                        float slot = SlotWidth(item.Kind);
+                        g.TranslateTransform(x, y);
+                        DrawDeviceGlyph(g, item.Kind, s, (int)rowHeight, accent, slot);
+                        g.ResetTransform();
+                        textX += slot + iconGap;
+                    }
+
+                    using var brush = new SolidBrush(accent);
+                    g.DrawString(item.Percent is int p ? $"{p}%" : "?", font, brush,
+                        new RectangleF(textX, y, textWidth, rowHeight), format);
+                }
+                columnX += columnWidths[column] + columnGap;
             }
         }
 
@@ -255,10 +286,11 @@ internal sealed class TaskbarWidget : Form
             }
             case DeviceKind.Headset:
             {
-                g.DrawArc(pen, cx - 7 * s, top, 14 * s, 14 * s, 180, 180);                 // headband
+                // 13 wide like the mouse, so the icon-to-number gap matches the other kinds.
+                g.DrawArc(pen, cx - 5.5f * s, top + 0.5f * s, 11 * s, 12 * s, 180, 180);   // headband
                 using var cup = new SolidBrush(color);
-                g.FillRectangle(cup, cx - 8 * s, top + 7 * s, 3.5f * s, 7 * s);
-                g.FillRectangle(cup, cx + 4.5f * s, top + 7 * s, 3.5f * s, 7 * s);
+                g.FillRectangle(cup, cx - 6.5f * s, top + 6.5f * s, 3 * s, 7 * s);
+                g.FillRectangle(cup, cx + 3.5f * s, top + 6.5f * s, 3 * s, 7 * s);
                 break;
             }
         }

@@ -12,6 +12,9 @@ public sealed class PeritraySettings
     /// <summary>How often devices are read.</summary>
     public int PollSeconds { get; set; } = DefaultPollSeconds;
 
+    /// <summary>"pl" or "en"; null means follow the system language. See <see cref="UiLanguage"/>.</summary>
+    public string? Language { get; set; }
+
     /// <summary>Devices seen so far, by the name they report, and whether to show them. New ones default to on.</summary>
     public Dictionary<string, bool> Devices { get; set; } = new();
 
@@ -20,6 +23,7 @@ public sealed class PeritraySettings
     {
         LowBatteryPercent = Math.Clamp(LowBatteryPercent, 5, 50);
         PollSeconds = Math.Clamp(PollSeconds, 10, 3600);
+        Language = UiLanguage.Normalize(Language);
         Devices ??= new();
         return this;
     }

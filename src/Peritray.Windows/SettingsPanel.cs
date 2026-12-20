@@ -13,6 +13,8 @@ internal sealed class SettingsPanel : Form
 {
     private static readonly int[] ThresholdOptions = { 10, 15, 20, 30 };
     private static readonly int[] PollOptions = { 30, 60, 300 };
+    private static readonly string[] LanguageOptions = { UiLanguage.Polish, UiLanguage.English };
+    private const int ContentWidth = 268;   // the 300-wide panel minus 16 of padding on each side
 
     private readonly PeritraySettings _settings;
     private readonly Action _changed;
@@ -60,22 +62,42 @@ internal sealed class SettingsPanel : Form
         if (_settings.Devices.Count == 0)
             root.Controls.Add(new Label { Text = Strings.Get("PanelNoDevices"), AutoSize = true, ForeColor = _muted,
                 Margin = new Padding(0, 2, 0, S(10)) });
-        foreach (var name in _settings.Devices.Keys.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase))
+        // A plain panel with explicit bounds: name on the left, live percentage right-aligned in its own column.
+        int rowHeight = S(26), valueWidth = S(56), contentWidth = S(ContentWidth);   // 56 fits "100%"
+        var names = _settings.Devices.Keys.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var devices = new Panel
         {
-            string? live = liveText(name);
+            Size = new Size(contentWidth, rowHeight * names.Count),
+            Margin = new Padding(0, 0, 0, S(2)),
+            BackColor = _back,
+        };
+        for (int row = 0; row < names.Count; row++)
+        {
+            string device = names[row];
             var box = new CheckBox
             {
-                Text = live is null ? name : $"{name}   {live}",
-                Checked = _settings.Devices[name],
-                AutoSize = true,
+                Text = device,
+                Checked = _settings.Devices[device],
+                Bounds = new Rectangle(0, row * rowHeight, contentWidth - valueWidth, rowHeight),
+                AutoEllipsis = true,
                 FlatStyle = FlatStyle.Flat,
                 ForeColor = _fg,
-                Margin = new Padding(0, 2, 0, S(2)),
             };
-            string device = name;
+            box.FlatAppearance.MouseOverBackColor = _back;      // no highlight on hover or press
+            box.FlatAppearance.MouseDownBackColor = _back;
             box.CheckedChanged += (_, _) => { _settings.Devices[device] = box.Checked; _changed(); };
-            root.Controls.Add(box);
+
+            var value = new Label
+            {
+                Text = liveText(device) ?? "",
+                Bounds = new Rectangle(contentWidth - valueWidth, row * rowHeight, valueWidth, rowHeight),
+                TextAlign = ContentAlignment.MiddleRight,
+                ForeColor = _fg,
+            };
+            devices.Controls.Add(box);
+            devices.Controls.Add(value);
         }
+        if (names.Count > 0) root.Controls.Add(devices);
 
         // Low battery threshold
         root.Controls.Add(Heading(Strings.Get("PanelLowBattery"), topGap: true));
@@ -102,13 +124,96 @@ internal sealed class SettingsPanel : Form
         root.Controls.Add(autostart);
 
         // Actions
-        var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
-        actions.Controls.Add(ActionButton(Strings.Get("MenuRefresh"), () => { Close(); refresh(); }));
-        actions.Controls.Add(ActionButton(Strings.Get("MenuExit"), () => { Close(); exit(); }));
+        var actions = new Panel { Size = new Size(S(ContentWidth), S(32)), Margin = new Padding(0), BackColor = _back };
+        var refreshButton = ActionButton(Strings.Get("MenuRefresh"), () => { Close(); refresh(); });
+        var exitButton = ActionButton(Strings.Get("MenuExit"), () => { Close(); exit(); });
+        SplitEvenly(actions, new Control[] { refreshButton, exitButton });
         root.Controls.Add(actions);
 
         root.PerformLayout();
         ClientSize = root.PreferredSize + new Size(2, 2);
+
+        AddLanguageDropdown(root);
+    }
+
+    // Each language is named in itself, so it can be found whatever the current language is.
+    private static string LanguageName(string code) => code == UiLanguage.Polish ? "Polski" : "English";
+
+    /// <summary>
+    /// A small button in the top-right corner showing the current language; clicking it drops a list of
+    /// languages down over the panel. It is a child of the panel (not a separate window), so focus stays put.
+    /// </summary>
+    private void AddLanguageDropdown(Control root)
+    {
+        string current = Strings.Language;   // the language in use: the system's unless the user chose another
+        const string Arrow = " \u25BE";   // small down-pointing triangle
+        // Wide enough for the longest language name plus the arrow, whatever the language or DPI.
+        int width = LanguageOptions.Max(code => TextRenderer.MeasureText(LanguageName(code) + Arrow, Font).Width) + S(24);
+        int itemHeight = S(26);
+
+        var button = new Button
+        {
+            Text = LanguageName(current) + Arrow,
+            Size = new Size(width, S(20)),
+            Location = new Point(ClientSize.Width - 1 - S(16) - width, S(11)),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = _segment,
+            ForeColor = _fg,
+            Cursor = Cursors.Hand,
+            AccessibleName = Strings.Get("PanelLanguage"),
+        };
+        button.FlatAppearance.BorderSize = 0;
+
+        var list = new Panel
+        {
+            Visible = false,
+            Size = new Size(width, itemHeight * LanguageOptions.Length + 2),
+            Location = new Point(button.Left, button.Bottom + S(2)),
+            BackColor = _border,   // 1 px of it around the items acts as the list's border
+        };
+        for (int i = 0; i < LanguageOptions.Length; i++)
+        {
+            string code = LanguageOptions[i];
+            var item = new Button
+            {
+                Text = LanguageName(code),
+                Bounds = new Rectangle(1, 1 + i * itemHeight, width - 2, itemHeight),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = code == current ? SegmentOn : _segment,
+                ForeColor = code == current ? Color.White : _fg,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(S(8), 0, 0, 0),
+                Cursor = Cursors.Hand,
+            };
+            item.FlatAppearance.BorderSize = 0;
+            if (code != current) item.FlatAppearance.MouseOverBackColor = _border;
+            item.Click += (_, _) =>
+            {
+                list.Visible = false;
+                if (code == current) return;
+                // Choosing the system's own language goes back to following Windows; anything else is an override.
+                _settings.Language = code == Strings.SystemLanguage ? null : code;
+                _changed();   // the owner rebuilds the panel in the new language
+            };
+            list.Controls.Add(item);
+        }
+
+        button.Click += (_, _) => list.Visible = !list.Visible;
+
+        // A click anywhere else in the panel closes the list.
+        void Dismiss(Control control)
+        {
+            control.MouseDown += (_, _) => list.Visible = false;
+            foreach (Control child in control.Controls) Dismiss(child);
+        }
+        Dismiss(root);
+
+        // In WinForms a control added later sits behind the earlier ones, so both are brought in front of the
+        // (opaque) main panel explicitly; the list goes last so it covers the button's neighbours, not the reverse.
+        Controls.Add(button);
+        Controls.Add(list);
+        button.BringToFront();
+        list.BringToFront();
     }
 
     /// <summary>Opens the panel above (or below, for a top taskbar) the anchor, aligned to its right edge.</summary>
@@ -118,7 +223,7 @@ internal sealed class SettingsPanel : Form
         int gap = S(8);
         int x = Math.Clamp(anchor.Right - Width, area.Left + gap, Math.Max(area.Left + gap, area.Right - Width - gap));
         bool taskbarOnTop = anchor.Top < area.Top + area.Height / 2;
-        int y = taskbarOnTop ? area.Top + gap : area.Bottom - Height - gap;
+        int y = Math.Max(area.Top + gap, taskbarOnTop ? area.Top + gap : area.Bottom - Height - gap);
         Location = new Point(x, y);
         Show();
         Activate();
@@ -164,14 +269,28 @@ internal sealed class SettingsPanel : Form
         Margin = new Padding(0, topGap ? S(8) : 0, 0, S(2)),
     };
 
-    private FlowLayoutPanel Segments(int[] values, int current, Func<int, string> label, Action<int> pick)
+    /// <summary>Lays controls side by side across the full width of the panel, each the same width.</summary>
+    private void SplitEvenly(Panel panel, IReadOnlyList<Control> controls)
     {
-        var row = new FlowLayoutPanel
+        int gap = S(4), count = controls.Count;
+        int width = (panel.Width - gap * (count - 1)) / count;
+        for (int i = 0; i < count; i++)
         {
-            AutoSize = true,
-            WrapContents = false,
+            int x = i * (width + gap);
+            controls[i].Bounds = new Rectangle(x, 0, i == count - 1 ? panel.Width - x : width, panel.Height);
+            panel.Controls.Add(controls[i]);
+        }
+    }
+
+    private Panel Segments(int[] values, int current, Func<int, string> label, Action<int> pick)
+    {
+        var row = new Panel
+        {
+            Size = new Size(S(ContentWidth), S(30)),
             Margin = new Padding(0, S(2), 0, S(10)),
+            BackColor = _back,
         };
+        var buttons = new List<Control>();
         foreach (int value in values)
         {
             var button = new RadioButton
@@ -179,11 +298,8 @@ internal sealed class SettingsPanel : Form
                 Appearance = Appearance.Button,
                 Text = label(value),
                 Checked = value == current,
-                AutoSize = false,
-                Size = new Size(S(62), S(30)),
                 TextAlign = ContentAlignment.MiddleCenter,
                 FlatStyle = FlatStyle.Flat,
-                Margin = new Padding(0, 0, S(4), 0),
                 Cursor = Cursors.Hand,
             };
             button.FlatAppearance.BorderSize = 0;
@@ -193,8 +309,9 @@ internal sealed class SettingsPanel : Form
                 StyleSegment(button);
                 if (button.Checked && _ready) pick(value);
             };
-            row.Controls.Add(button);
+            buttons.Add(button);
         }
+        SplitEvenly(row, buttons);
         return row;
     }
 
@@ -210,12 +327,9 @@ internal sealed class SettingsPanel : Form
         var button = new Button
         {
             Text = text,
-            AutoSize = false,
-            Size = new Size(S(132), S(32)),
             FlatStyle = FlatStyle.Flat,
             BackColor = _segment,
             ForeColor = _fg,
-            Margin = new Padding(0, 0, S(4), 0),
             Cursor = Cursors.Hand,
         };
         button.FlatAppearance.BorderSize = 0;
