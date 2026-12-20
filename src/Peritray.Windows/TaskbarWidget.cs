@@ -102,7 +102,7 @@ internal sealed class TaskbarWidget : Form
     {
         float s = DeviceDpi / 96f;
         float glyph = _kind is DeviceKind.Unknown or DeviceKind.Other ? 0 : 20 * s;   // room for the device icon
-        int w = (int)(66 * s + glyph), h = (int)(24 * s);
+        int w = (int)(44 * s + glyph), h = (int)(24 * s);
         bool lightTaskbar = IsLightTaskbar();
         Color fg = lightTaskbar ? Color.FromArgb(32, 32, 32) : Color.White;
         Color accent = !_available ? Color.Gray
@@ -119,25 +119,14 @@ internal sealed class TaskbarWidget : Form
             // to make the entire widget hit-testable.
             g.Clear(Color.FromArgb(1, 0, 0, 0));
 
-            // Battery glyph: outline, fill proportional to charge, small nub.
-            DrawDeviceGlyph(g, _kind, s, h, Color.FromArgb(220, fg));
-            float bw = 22 * s, bh = 11 * s, bx = glyph + 1 * s, by = (h - bh) / 2f;
-            using (var pen = new Pen(Color.FromArgb(200, fg), Math.Max(1f, s)))
-                g.DrawRectangle(pen, bx, by, bw, bh);
-            using (var nub = new SolidBrush(Color.FromArgb(200, fg)))
-                g.FillRectangle(nub, bx + bw + 1 * s, by + 3 * s, 2 * s, bh - 6 * s);
-            if (_available && _percent is int p)
-            {
-                float inner = (bw - 3 * s) * Math.Clamp(p, 0, 100) / 100f;
-                using var fill = new SolidBrush(accent);
-                g.FillRectangle(fill, bx + 1.5f * s, by + 1.5f * s, inner, bh - 3 * s);
-            }
+            // The device icon takes the status colour (green charging, red low, grey unavailable).
+            DrawDeviceGlyph(g, _kind, s, h, accent);
 
             string text = _available && _percent is int pct ? $"{pct}%" : "?";
             using var font = new Font("Segoe UI", 14 * s, FontStyle.Bold, GraphicsUnit.Pixel);
             using var brush = new SolidBrush(accent);
             var format = new StringFormat { LineAlignment = StringAlignment.Center };
-            g.DrawString(text, font, brush, new RectangleF(glyph + 30 * s, 0, w - glyph - 30 * s, h), format);
+            g.DrawString(text, font, brush, new RectangleF(glyph, 0, w - glyph, h), format);
         }
 
         _bitmap?.Dispose();
