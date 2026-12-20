@@ -14,12 +14,12 @@ settings panel.
 
 ## Status
 
-Early and experimental. Only one device is supported so far, and it is verified on a single unit.
+Early and experimental. Each supported device is verified on a single unit.
 
 | Device | Connection | Status |
 |---|---|---|
 | Logitech G502 X PLUS | Lightspeed receiver or USB cable (HID++ 2.0, UnifiedBattery) | Works. Battery level and charging state read on real hardware |
-| Aula keyboard | unknown | Not probed yet (model needed) |
+| Aula F75 Max keyboard | Bluetooth LE | Works: shown in the widget from the battery value Windows keeps for it. Not compared with the keyboard's own indicator; charging state is not available. No battery over its 2.4 GHz dongle |
 | Sennheiser Momentum 4 (Creative BT-W6 dongle) | USB dongle | Enumerated only; no battery source found yet |
 
 Probe results and protocol notes are in [`docs/devices.md`](docs/devices.md). A device is only listed as

@@ -1,7 +1,5 @@
 namespace Peritray.Core.Drivers.Hidpp;
 
-public enum DeviceKind { Unknown, Keyboard, Mouse, Headset, Other }
-
 /// <summary>Name and kind a HID++ device reports about itself (feature 0x0005, DeviceNameType).</summary>
 public sealed record HidppDeviceInfo(string? Name, DeviceKind Kind)
 {

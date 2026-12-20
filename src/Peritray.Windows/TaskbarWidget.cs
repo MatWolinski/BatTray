@@ -8,6 +8,9 @@ using Peritray.Core.Drivers.Hidpp;
 
 namespace Peritray.Windows;
 
+/// <summary>One device on the widget: its icon kind and charge (null = unavailable).</summary>
+internal sealed record WidgetItem(string Name, DeviceKind Kind, int? Percent, bool Charging);
+
 /// <summary>
 /// A small always-on-top overlay placed on the taskbar, just left of the notification area.
 /// Windows 11 has no API for custom taskbar items, so this is a borderless layered window that
@@ -26,9 +29,7 @@ internal sealed class TaskbarWidget : Form
     private IntPtr _foregroundHook;
     private readonly ToolTip _toolTip = new() { ShowAlways = true };
     private Bitmap? _bitmap;
-    private int? _percent;
-    private bool _charging, _available;
-    private DeviceKind _kind;
+    private IReadOnlyList<WidgetItem> _items = Array.Empty<WidgetItem>();
     private int _lowBatteryPercent = PeritraySettings.DefaultLowBatteryPercent;
     private bool _placeholder;   // nothing to show: draw the stand-in dinosaur so the widget stays clickable
     private bool _dirty = true;          // bitmap changed since it was last pushed
@@ -94,6 +95,7 @@ internal sealed class TaskbarWidget : Form
     public void SetLowBatteryPercent(int percent)
     {
         _lowBatteryPercent = percent;
+        if (_bitmap is null) return;   // nothing shown yet: the first SetItems will use the new value
         RenderBitmap();
         _dirty = true;
         Apply();
@@ -112,10 +114,11 @@ internal sealed class TaskbarWidget : Form
         Apply();
     }
 
-    public void SetStatus(int? percent, bool charging, bool available, string tooltip, DeviceKind kind)
+    /// <summary>Shows one icon-and-percentage pair per item, side by side. The tooltip lists every device.</summary>
+    public void SetItems(IReadOnlyList<WidgetItem> items, string tooltip)
     {
         _placeholder = false;
-        (_percent, _charging, _available, _kind) = (percent, charging, available, kind);
+        _items = items;
         _toolTip.SetToolTip(this, tooltip);
         RenderBitmap();
         _dirty = true;
@@ -161,24 +164,27 @@ internal sealed class TaskbarWidget : Form
         _bitmap = bmp;
     }
 
+    private static bool HasGlyph(DeviceKind kind) => kind is DeviceKind.Mouse or DeviceKind.Keyboard or DeviceKind.Headset;
+
     private void RenderBitmap()
     {
-        if (_placeholder)
+        if (_placeholder || _items.Count == 0)
         {
             RenderPlaceholder();
             return;
         }
 
         float s = DeviceDpi / 96f;
-        float glyph = _kind is DeviceKind.Unknown or DeviceKind.Other ? 0 : 20 * s;   // room for the device icon
-        int w = (int)(44 * s + glyph), h = (int)(24 * s);
-        bool lightTaskbar = IsLightTaskbar();
-        Color fg = lightTaskbar ? Color.FromArgb(32, 32, 32) : Color.White;
-        Color accent = !_available ? Color.Gray
-            : _charging ? Color.FromArgb(46, 204, 113)
-            : _percent <= _lowBatteryPercent ? Color.FromArgb(255, 82, 82)
-            : fg;
+        // Whole pixels only: at a fractional DPI scale a later item would start mid-pixel, and the grid-fitted
+        // text then renders differently from the first one.
+        float textWidth = MathF.Round(44 * s), gap = MathF.Round(6 * s), iconGap = MathF.Round(4 * s);
+        // Each icon gets a slot as wide as the icon itself (plus a pixel of margin), so the space between any
+        // icon and its number is the same, whatever the kind.
+        float SlotWidth(DeviceKind kind) => MathF.Round((kind == DeviceKind.Mouse ? 13 : 18) * s);
+        float ItemWidth(WidgetItem item) => (HasGlyph(item.Kind) ? SlotWidth(item.Kind) + iconGap : 0) + textWidth;
+        int w = (int)Math.Ceiling(_items.Sum(ItemWidth) + gap * (_items.Count - 1)), h = (int)(24 * s);
 
+        Color fg = IsLightTaskbar() ? Color.FromArgb(32, 32, 32) : Color.White;
         var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(bmp))
         {
@@ -188,25 +194,44 @@ internal sealed class TaskbarWidget : Form
             // to make the entire widget hit-testable.
             g.Clear(Color.FromArgb(1, 0, 0, 0));
 
-            // The device icon takes the status colour (green charging, red low, grey unavailable).
-            DrawDeviceGlyph(g, _kind, s, h, accent);
-
-            string text = _available && _percent is int pct ? $"{pct}%" : "?";
             using var font = new Font("Segoe UI", 14 * s, FontStyle.Bold, GraphicsUnit.Pixel);
-            using var brush = new SolidBrush(accent);
             var format = new StringFormat { LineAlignment = StringAlignment.Center };
-            g.DrawString(text, font, brush, new RectangleF(glyph, 0, w - glyph, h), format);
+
+            float x = 0;
+            foreach (var item in _items)
+            {
+                // The icon and the number take the status colour (green charging, red low, grey unavailable).
+                Color accent = item.Percent is not int percent ? Color.Gray
+                    : item.Charging ? Color.FromArgb(46, 204, 113)
+                    : percent <= _lowBatteryPercent ? Color.FromArgb(255, 82, 82)
+                    : fg;
+
+                float textX = x;
+                if (HasGlyph(item.Kind))
+                {
+                    float slot = SlotWidth(item.Kind);
+                    g.TranslateTransform(x, 0);
+                    DrawDeviceGlyph(g, item.Kind, s, h, accent, slot);
+                    g.ResetTransform();
+                    textX += slot + iconGap;
+                }
+
+                using var brush = new SolidBrush(accent);
+                g.DrawString(item.Percent is int p ? $"{p}%" : "?", font, brush,
+                    new RectangleF(textX, 0, textWidth, h), format);
+                x += ItemWidth(item) + gap;
+            }
         }
 
         _bitmap?.Dispose();
         _bitmap = bmp;
     }
 
-    /// <summary>Small outline icon of the device type, drawn in the left 16 px of the widget.</summary>
-    private static void DrawDeviceGlyph(Graphics g, DeviceKind kind, float s, int h, Color color)
+    /// <summary>Small outline icon of the device type, centred in a slot <paramref name="width"/> pixels wide.</summary>
+    private static void DrawDeviceGlyph(Graphics g, DeviceKind kind, float s, int h, Color color, float width)
     {
         using var pen = new Pen(color, Math.Max(1f, 1.3f * s)) { LineJoin = LineJoin.Round };
-        float cx = 8 * s, top = (h - 16 * s) / 2f;
+        float cx = width / 2f, top = (h - 16 * s) / 2f;   // centred in the icon's own slot
 
         switch (kind)
         {
