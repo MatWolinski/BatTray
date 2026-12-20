@@ -3,6 +3,7 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using Peritray.Core;
 using Peritray.Core.Drivers.Hidpp;
 
 namespace Peritray.Windows;
@@ -24,21 +25,24 @@ internal sealed class TaskbarWidget : Form
     private readonly WinEventProc _foregroundProc;     // kept in a field so the GC cannot collect the callback
     private IntPtr _foregroundHook;
     private readonly ToolTip _toolTip = new() { ShowAlways = true };
-    private readonly ContextMenuStrip _menu;
     private Bitmap? _bitmap;
     private int? _percent;
     private bool _charging, _available;
     private DeviceKind _kind;
+    private int _lowBatteryPercent = PeritraySettings.DefaultLowBatteryPercent;
+    private bool _placeholder;   // nothing to show: draw the stand-in dinosaur so the widget stays clickable
     private bool _dirty = true;          // bitmap changed since it was last pushed
     private Point _lastLocation;
     private int _fullScreenTicks;        // consecutive ticks a full-screen app was reported
 
-    public TaskbarWidget(ContextMenuStrip menu)
+    /// <summary>Raised on a right click; the owner decides what to open.</summary>
+    public event Action? SettingsRequested;
+
+    public TaskbarWidget()
     {
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
-        _menu = menu;
 
         // The taskbar can move, restart or be covered by a full-screen app: re-place periodically.
         _follow.Tick += (_, _) => Apply();
@@ -74,9 +78,7 @@ internal sealed class TaskbarWidget : Form
         base.OnMouseUp(e);
         if (e.Button != MouseButtons.Right) return;
 
-        // A non-activating window must become foreground first, or the menu will not close on an outside click.
-        SetForegroundWindow(Handle);
-        _menu.Show(Cursor.Position, ToolStripDropDownDirection.AboveLeft);
+        SettingsRequested?.Invoke();
     }
 
     protected override CreateParams CreateParams
@@ -89,8 +91,30 @@ internal sealed class TaskbarWidget : Form
         }
     }
 
+    public void SetLowBatteryPercent(int percent)
+    {
+        _lowBatteryPercent = percent;
+        RenderBitmap();
+        _dirty = true;
+        Apply();
+    }
+
+    /// <summary>
+    /// Shows a small dinosaur instead of a device. Used when every device is switched off or none was found,
+    /// so there is always something to right-click to reach the settings.
+    /// </summary>
+    public void ShowPlaceholder(string tooltip)
+    {
+        _placeholder = true;
+        _toolTip.SetToolTip(this, tooltip);
+        RenderBitmap();
+        _dirty = true;
+        Apply();
+    }
+
     public void SetStatus(int? percent, bool charging, bool available, string tooltip, DeviceKind kind)
     {
+        _placeholder = false;
         (_percent, _charging, _available, _kind) = (percent, charging, available, kind);
         _toolTip.SetToolTip(this, tooltip);
         RenderBitmap();
@@ -98,8 +122,53 @@ internal sealed class TaskbarWidget : Form
         Apply();
     }
 
+    // Original little long-necked dinosaur, one character per pixel ('#' = filled; the hole is its eye).
+    private static readonly string[] Dino =
+    {
+        "..........###...",
+        ".........#####..",
+        ".........##.###.",
+        ".........#####..",
+        "..........###...",
+        "..........###...",
+        "....#########...",
+        "..###########...",
+        "############....",
+        ".##########.....",
+        "..##..##..##....",
+    };
+
+    private void RenderPlaceholder()
+    {
+        float s = DeviceDpi / 96f;
+        int cell = Math.Max(1, (int)Math.Round(2 * s));   // whole pixels per cell keeps the edges crisp
+        int cols = Dino[0].Length, rows = Dino.Length;
+        int w = cols * cell + (int)(8 * s), h = (int)(24 * s);
+
+        var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.None;
+            g.Clear(Color.FromArgb(1, 0, 0, 0));   // alpha 1: keeps the whole widget hit-testable
+            using var brush = new SolidBrush(Color.FromArgb(235, 120, 200, 120));
+            int ox = (w - cols * cell) / 2, oy = (h - rows * cell) / 2;
+            for (int y = 0; y < rows; y++)
+                for (int x = 0; x < cols; x++)
+                    if (Dino[y][x] == '#') g.FillRectangle(brush, ox + x * cell, oy + y * cell, cell, cell);
+        }
+
+        _bitmap?.Dispose();
+        _bitmap = bmp;
+    }
+
     private void RenderBitmap()
     {
+        if (_placeholder)
+        {
+            RenderPlaceholder();
+            return;
+        }
+
         float s = DeviceDpi / 96f;
         float glyph = _kind is DeviceKind.Unknown or DeviceKind.Other ? 0 : 20 * s;   // room for the device icon
         int w = (int)(44 * s + glyph), h = (int)(24 * s);
@@ -107,7 +176,7 @@ internal sealed class TaskbarWidget : Form
         Color fg = lightTaskbar ? Color.FromArgb(32, 32, 32) : Color.White;
         Color accent = !_available ? Color.Gray
             : _charging ? Color.FromArgb(46, 204, 113)
-            : _percent is < 20 ? Color.FromArgb(255, 82, 82)
+            : _percent <= _lowBatteryPercent ? Color.FromArgb(255, 82, 82)
             : fg;
 
         var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
@@ -288,7 +357,6 @@ internal sealed class TaskbarWidget : Form
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string? title);
     [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEventProc proc, uint pid, uint tid, uint flags);
     [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr hook);
-    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);

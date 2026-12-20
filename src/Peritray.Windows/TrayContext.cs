@@ -4,14 +4,17 @@ using Peritray.Core.Drivers.Hidpp;
 
 namespace Peritray.Windows;
 
-/// <summary>Owns the polling loop and the taskbar widget; there is no tray icon.</summary>
+/// <summary>Owns the polling loop, the settings and the taskbar widget; there is no tray icon.</summary>
 internal sealed class TrayContext : ApplicationContext
 {
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(60);
     private const int MaxFailuresBeforeUnavailable = 3;
 
+    private readonly SettingsStore _store = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Peritray", "settings.json"));
+    private readonly PeritraySettings _settings;
     private readonly System.Windows.Forms.Timer _timer;
     private readonly TaskbarWidget _widget;
+    private SettingsPanel? _panel;
     private IPeripheralDriver? _driver;
     private IDisposable? _connection;
     private string? _name;
@@ -19,25 +22,64 @@ internal sealed class TrayContext : ApplicationContext
     private DeviceStatus? _lastStatus;
     private int _failures;
     private bool _refreshing;
+    private bool _deviceDisabled;   // the current device is switched off in settings: do not read or show it
 
     public TrayContext()
     {
-        var menu = new ContextMenuStrip();
-        menu.Items.Add(Strings.Get("MenuRefresh"), null, async (_, _) => await RefreshAsync());
-        menu.Items.Add(Strings.Get("MenuExit"), null, (_, _) => ExitThread());
+        _settings = _store.Load();
 
-        _widget = new TaskbarWidget(menu);
+        _widget = new TaskbarWidget();
+        _widget.SettingsRequested += TogglePanel;
+        _widget.SetLowBatteryPercent(_settings.LowBatteryPercent);
         Show(null);
 
-        _timer = new System.Windows.Forms.Timer { Interval = (int)PollInterval.TotalMilliseconds };
+        _timer = new System.Windows.Forms.Timer { Interval = _settings.PollSeconds * 1000 };
         _timer.Tick += async (_, _) => await RefreshAsync();
         _timer.Start();
         _ = RefreshAsync();
     }
 
+    private void TogglePanel()
+    {
+        if (_panel is { IsDisposed: false })
+        {
+            _panel.Close();
+            return;
+        }
+
+        _panel = new SettingsPanel(_settings, LiveText, ApplySettings,
+            refresh: () => _ = RefreshAsync(), exit: ExitThread);
+        _panel.FormClosed += (_, _) => _panel = null;
+        _panel.ShowNear(_widget.Bounds);
+    }
+
+    private string? LiveText(string deviceName) =>
+        deviceName == _name && _lastStatus?.Percent is int percent ? $"{percent}%" : null;
+
+    /// <summary>Called after every edit in the panel: persist, then apply what takes effect immediately.</summary>
+    private void ApplySettings()
+    {
+        _store.Save(_settings);
+        _timer.Interval = _settings.PollSeconds * 1000;
+        _widget.SetLowBatteryPercent(_settings.LowBatteryPercent);
+
+        bool disabled = _name is not null && _settings.Devices.TryGetValue(_name, out bool on) && !on;
+        if (disabled && !_deviceDisabled)
+        {
+            _deviceDisabled = true;
+            DropConnection();
+            _widget.ShowPlaceholder(Strings.Get("TooltipAllDisabled"));
+        }
+        else if (!disabled && _deviceDisabled)
+        {
+            _deviceDisabled = false;
+            _ = RefreshAsync();   // its result replaces the dinosaur
+        }
+    }
+
     private async Task RefreshAsync()
     {
-        if (_refreshing) return;
+        if (_refreshing || _deviceDisabled) return;
         _refreshing = true;
         try
         {
@@ -45,10 +87,10 @@ internal sealed class TrayContext : ApplicationContext
             if (status is null)
             {
                 // Lost the device (asleep, unplugged, switched wired/wireless): look for it again right away.
-                _connection?.Dispose();
-                (_driver, _connection) = (null, null);
+                DropConnection();
                 status = await TryDiscoverAsync();
             }
+            if (_deviceDisabled) return;
 
             if (status is not null)
             {
@@ -62,12 +104,24 @@ internal sealed class TrayContext : ApplicationContext
             {
                 _lastStatus = null;
             }
+
+            if (status is null && _name is null)
+            {
+                _widget.ShowPlaceholder(Strings.Get("TooltipNoDevice"));   // never seen a device: nothing to name
+                return;
+            }
             Show(status);
         }
         finally
         {
             _refreshing = false;
         }
+    }
+
+    private void DropConnection()
+    {
+        _connection?.Dispose();
+        (_driver, _connection) = (null, null);
     }
 
     private async Task<DeviceStatus?> TryReadAsync()
@@ -82,8 +136,19 @@ internal sealed class TrayContext : ApplicationContext
         try
         {
             if (await LogitechDiscovery.FindAsync() is not { } found) return null;
-            (_driver, _connection) = (found.Driver, found.Connection);
             (_name, _kind) = (found.Name, found.Kind);
+
+            if (_settings.Devices.TryAdd(found.Name, true)) _store.Save(_settings);
+            if (!_settings.Devices[found.Name])
+            {
+                // Seen before and switched off: do not keep it open or show it.
+                found.Connection.Dispose();
+                _deviceDisabled = true;
+                _widget.ShowPlaceholder(Strings.Get("TooltipAllDisabled"));
+                return null;
+            }
+
+            (_driver, _connection) = (found.Driver, found.Connection);
             return found.Status;
         }
         catch (Exception)
@@ -110,6 +175,7 @@ internal sealed class TrayContext : ApplicationContext
         if (disposing)
         {
             _timer.Dispose();
+            _panel?.Dispose();
             _widget.Dispose();
             _connection?.Dispose();
         }

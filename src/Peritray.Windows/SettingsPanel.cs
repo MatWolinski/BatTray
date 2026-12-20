@@ -1,0 +1,234 @@
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+using Peritray.Core;
+
+namespace Peritray.Windows;
+
+/// <summary>
+/// Small borderless flyout that opens above the taskbar widget, in the style of G-Helper.
+/// It edits <see cref="PeritraySettings"/> in place and calls <c>changed</c> after each edit; it closes
+/// as soon as it loses focus.
+/// </summary>
+internal sealed class SettingsPanel : Form
+{
+    private static readonly int[] ThresholdOptions = { 10, 15, 20, 30 };
+    private static readonly int[] PollOptions = { 30, 60, 300 };
+
+    private readonly PeritraySettings _settings;
+    private readonly Action _changed;
+    private readonly Color _back, _fg, _muted, _segment, _border;
+    private static readonly Color SegmentOn = Color.FromArgb(0, 120, 212);
+    private bool _ready;
+
+    public SettingsPanel(PeritraySettings settings, Func<string, string?> liveText,
+        Action changed, Action refresh, Action exit)
+    {
+        _settings = settings;
+        _changed = changed;
+
+        bool dark = !AppsUseLightTheme();
+        (_back, _fg, _muted, _segment, _border) = dark
+            ? (Color.FromArgb(32, 32, 32), Color.FromArgb(245, 245, 245), Color.FromArgb(160, 160, 160),
+               Color.FromArgb(55, 55, 55), Color.FromArgb(70, 70, 70))
+            : (Color.FromArgb(249, 249, 249), Color.FromArgb(24, 24, 24), Color.FromArgb(100, 100, 100),
+               Color.FromArgb(228, 228, 228), Color.FromArgb(200, 200, 200));
+
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        TopMost = true;
+        Font = new Font("Segoe UI", 9.5f);
+        BackColor = _border;               // the 1 px padding below shows through as the border
+        Padding = new Padding(1);
+
+        var root = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown,
+            WrapContents = false,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            Location = new Point(1, 1),
+            MinimumSize = new Size(S(300), 0),
+            Padding = new Padding(S(16), S(12), S(16), S(12)),
+            BackColor = _back,
+            ForeColor = _fg,
+        };
+        Controls.Add(root);
+
+        // Devices
+        root.Controls.Add(Heading(Strings.Get("PanelDevices")));
+        if (_settings.Devices.Count == 0)
+            root.Controls.Add(new Label { Text = Strings.Get("PanelNoDevices"), AutoSize = true, ForeColor = _muted,
+                Margin = new Padding(0, 2, 0, S(10)) });
+        foreach (var name in _settings.Devices.Keys.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase))
+        {
+            string? live = liveText(name);
+            var box = new CheckBox
+            {
+                Text = live is null ? name : $"{name}   {live}",
+                Checked = _settings.Devices[name],
+                AutoSize = true,
+                FlatStyle = FlatStyle.Flat,
+                ForeColor = _fg,
+                Margin = new Padding(0, 2, 0, S(2)),
+            };
+            string device = name;
+            box.CheckedChanged += (_, _) => { _settings.Devices[device] = box.Checked; _changed(); };
+            root.Controls.Add(box);
+        }
+
+        // Low battery threshold
+        root.Controls.Add(Heading(Strings.Get("PanelLowBattery"), topGap: true));
+        root.Controls.Add(Segments(ThresholdOptions, _settings.LowBatteryPercent, v => $"{v}%",
+            v => { _settings.LowBatteryPercent = v; _changed(); }));
+
+        // Refresh interval
+        root.Controls.Add(Heading(Strings.Get("PanelRefresh")));
+        root.Controls.Add(Segments(PollOptions, _settings.PollSeconds,
+            v => v < 60 ? string.Format(Strings.Get("UnitSeconds"), v) : string.Format(Strings.Get("UnitMinutes"), v / 60),
+            v => { _settings.PollSeconds = v; _changed(); }));
+
+        // Autostart: read from and written to the registry, not the settings file.
+        var autostart = new CheckBox
+        {
+            Text = Strings.Get("PanelAutostart"),
+            Checked = Autostart.IsEnabled(),
+            AutoSize = true,
+            FlatStyle = FlatStyle.Flat,
+            ForeColor = _fg,
+            Margin = new Padding(0, S(4), 0, S(10)),
+        };
+        autostart.CheckedChanged += (_, _) => Autostart.Set(autostart.Checked);
+        root.Controls.Add(autostart);
+
+        // Actions
+        var actions = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+        actions.Controls.Add(ActionButton(Strings.Get("MenuRefresh"), () => { Close(); refresh(); }));
+        actions.Controls.Add(ActionButton(Strings.Get("MenuExit"), () => { Close(); exit(); }));
+        root.Controls.Add(actions);
+
+        root.PerformLayout();
+        ClientSize = root.PreferredSize + new Size(2, 2);
+    }
+
+    /// <summary>Opens the panel above (or below, for a top taskbar) the anchor, aligned to its right edge.</summary>
+    public void ShowNear(Rectangle anchor)
+    {
+        var area = Screen.FromRectangle(anchor).WorkingArea;
+        int gap = S(8);
+        int x = Math.Clamp(anchor.Right - Width, area.Left + gap, Math.Max(area.Left + gap, area.Right - Width - gap));
+        bool taskbarOnTop = anchor.Top < area.Top + area.Height / 2;
+        int y = taskbarOnTop ? area.Top + gap : area.Bottom - Height - gap;
+        Location = new Point(x, y);
+        Show();
+        Activate();
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ClassStyle |= 0x00020000;   // CS_DROPSHADOW
+            cp.ExStyle |= 0x00000080;      // WS_EX_TOOLWINDOW: keep it out of Alt+Tab
+            return cp;
+        }
+    }
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        int round = 2;   // DWMWCP_ROUND; silently ignored where unsupported
+        DwmSetWindowAttribute(Handle, 33, ref round, sizeof(int));
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        _ready = true;
+    }
+
+    protected override void OnDeactivate(EventArgs e)
+    {
+        base.OnDeactivate(e);
+        if (_ready) Close();
+    }
+
+    private int S(int value) => (int)(value * DeviceDpi / 96f);
+
+    private Label Heading(string text, bool topGap = false) => new()
+    {
+        Text = text,
+        AutoSize = true,
+        ForeColor = _muted,
+        Margin = new Padding(0, topGap ? S(8) : 0, 0, S(2)),
+    };
+
+    private FlowLayoutPanel Segments(int[] values, int current, Func<int, string> label, Action<int> pick)
+    {
+        var row = new FlowLayoutPanel
+        {
+            AutoSize = true,
+            WrapContents = false,
+            Margin = new Padding(0, S(2), 0, S(10)),
+        };
+        foreach (int value in values)
+        {
+            var button = new RadioButton
+            {
+                Appearance = Appearance.Button,
+                Text = label(value),
+                Checked = value == current,
+                AutoSize = false,
+                Size = new Size(S(62), S(30)),
+                TextAlign = ContentAlignment.MiddleCenter,
+                FlatStyle = FlatStyle.Flat,
+                Margin = new Padding(0, 0, S(4), 0),
+                Cursor = Cursors.Hand,
+            };
+            button.FlatAppearance.BorderSize = 0;
+            StyleSegment(button);
+            button.CheckedChanged += (_, _) =>
+            {
+                StyleSegment(button);
+                if (button.Checked && _ready) pick(value);
+            };
+            row.Controls.Add(button);
+        }
+        return row;
+    }
+
+    private void StyleSegment(RadioButton button)
+    {
+        button.BackColor = button.Checked ? SegmentOn : _segment;
+        button.ForeColor = button.Checked ? Color.White : _fg;
+        button.FlatAppearance.CheckedBackColor = SegmentOn;
+    }
+
+    private Button ActionButton(string text, Action click)
+    {
+        var button = new Button
+        {
+            Text = text,
+            AutoSize = false,
+            Size = new Size(S(132), S(32)),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = _segment,
+            ForeColor = _fg,
+            Margin = new Padding(0, 0, S(4), 0),
+            Cursor = Cursors.Hand,
+        };
+        button.FlatAppearance.BorderSize = 0;
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    private static bool AppsUseLightTheme()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        return key?.GetValue("AppsUseLightTheme") is not int v || v == 1;
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+}

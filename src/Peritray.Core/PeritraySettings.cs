@@ -1,0 +1,26 @@
+namespace Peritray.Core;
+
+/// <summary>User settings. Plain data; see <see cref="SettingsStore"/> for persistence.</summary>
+public sealed class PeritraySettings
+{
+    public const int DefaultLowBatteryPercent = 20;
+    public const int DefaultPollSeconds = 60;
+
+    /// <summary>At or below this charge the widget turns red.</summary>
+    public int LowBatteryPercent { get; set; } = DefaultLowBatteryPercent;
+
+    /// <summary>How often devices are read.</summary>
+    public int PollSeconds { get; set; } = DefaultPollSeconds;
+
+    /// <summary>Devices seen so far, by the name they report, and whether to show them. New ones default to on.</summary>
+    public Dictionary<string, bool> Devices { get; set; } = new();
+
+    /// <summary>Repairs values a hand-edited file may contain.</summary>
+    public PeritraySettings Normalize()
+    {
+        LowBatteryPercent = Math.Clamp(LowBatteryPercent, 5, 50);
+        PollSeconds = Math.Clamp(PollSeconds, 10, 3600);
+        Devices ??= new();
+        return this;
+    }
+}
