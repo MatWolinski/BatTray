@@ -53,6 +53,19 @@ With the charging cable plugged in, the mouse also enumerates as its own HID dev
 were not tried). The receiver (`C547`) did not answer for slot 1 at that moment, so a driver must not assume
 the receiver is the only route to the mouse.
 
+## Sennheiser Momentum 4 paired directly over Bluetooth
+
+Status: **Windows knows the battery; reading implemented, awaiting a check in the widget.**
+
+Paired straight to Windows (not through the Creative dongle), the headset has several Bluetooth device
+nodes: the device itself ("MOMENTUM 4"), two "Avrcp Transport" nodes, a Hands-Free node (class MEDIA) and
+"MOMENTUM 4 Hands-Free AG" (class **System**). The battery property `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2`
+is **only on the Hands-Free AG node** (value 100 when probed); the other nodes, including the one named
+"MOMENTUM 4", have none. A reader that only looks at class Bluetooth therefore misses it, so the app reads
+every node under the BTHENUM and BTHLE enumerators and joins them by Bluetooth address, taking the name from the
+device node. Not yet verified: that the value matches the headset's real charge, and how it behaves when the
+headset is off or when no call/Hands-Free connection is active.
+
 ## Creative BT-W6 dongle (Sennheiser Momentum 4), 041E:3132
 
 Status: **only enumerated; battery availability unknown.**
@@ -91,6 +104,9 @@ Keyboard model: AULA F75 Max (Windows shows it as "AULA F75Max-3"). Paired direc
 Bluetooth LE. Querying the Bluetooth devices' PnP property `{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2`
 (with `Get-PnpDeviceProperty`, read-only) returned **90** for it. The key is not officially documented and
 is known here from memory of community scripts; its presence for this keyboard is what was observed.
+
+Charging: with a USB cable plugged in, the HID enumeration is unchanged (no new USB device appears; the
+keyboard stays on Bluetooth), and Windows gives only a percentage, so the charging state is not available.
 
 Not yet verified: that 90 matches the keyboard's own battery indicator, how often Windows refreshes the
 value, what the property does while the keyboard is asleep or disconnected, and whether charging is

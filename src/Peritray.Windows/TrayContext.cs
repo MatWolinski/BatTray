@@ -187,7 +187,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private async Task ReadBluetoothAsync(Dictionary<string, (DeviceKind, DeviceStatus?)> readings)
     {
-        IReadOnlyList<BluetoothBattery.Reading> found;
+        IReadOnlyList<BluetoothBatteryReading> found;
         try { found = await Task.Run(BluetoothBattery.ReadAll); }
         catch (Exception) { return; }
 
