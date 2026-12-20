@@ -68,7 +68,10 @@ headset is off or when no call/Hands-Free connection is active.
 
 ## Creative BT-W6 dongle (Sennheiser Momentum 4), 041E:3132
 
-Status: **only enumerated; battery availability unknown.**
+Status: **not supported; no battery value found over the dongle.** Two passive captures (below and in
+`docs/protocols/creative-bt-w6.md`) show only connection events and one unexplained state byte. With the headset
+paired **directly to Windows over Bluetooth** its battery works (previous section). Whether the dongle can report a
+battery at all is unknown: if it can, it would have to be asked, which means a reverse-engineering session.
 
 A second device, `3542:1000` "MOMENTUM 4", appeared in a later enumeration, with interfaces
 `0001:0000` (33/33/0, undefined generic desktop usage), `000B:0005` (3/2/0, telephony) and `000C:0001`
