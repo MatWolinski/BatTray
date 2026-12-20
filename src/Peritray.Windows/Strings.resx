@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <!-- All user-facing UI strings (Polish) live here. -->
+  <data name="TooltipBattery" xml:space="preserve"><value>{0}: {1}%</value></data>
+  <data name="TooltipCharging" xml:space="preserve"><value>{0}: {1}% (ładowanie)</value></data>
+  <data name="TooltipUnavailable" xml:space="preserve"><value>{0}: niedostępne</value></data>
+  <data name="DeviceUnknownName" xml:space="preserve"><value>Urządzenie</value></data>
+  <data name="PanelDevices" xml:space="preserve"><value>Urządzenia</value></data>
+  <data name="PanelNoDevices" xml:space="preserve"><value>Nie wykryto urządzeń</value></data>
+  <data name="PanelLowBattery" xml:space="preserve"><value>Próg niskiej baterii</value></data>
+  <data name="PanelRefresh" xml:space="preserve"><value>Odświeżanie</value></data>
+  <data name="PanelAutostart" xml:space="preserve"><value>Uruchom z Windows</value></data>
+  <data name="UnitSeconds" xml:space="preserve"><value>{0} s</value></data>
+  <data name="UnitMinutes" xml:space="preserve"><value>{0} min</value></data>
+  <data name="TooltipAllDisabled" xml:space="preserve"><value>Wszystkie urządzenia są wyłączone. Kliknij prawym przyciskiem, aby to zmienić.</value></data>
+  <data name="TooltipNoDevice" xml:space="preserve"><value>Nie wykryto urządzeń. Kliknij prawym przyciskiem, aby otworzyć ustawienia.</value></data>
+  <data name="MenuRefresh" xml:space="preserve"><value>Odśwież</value></data>
+  <data name="MenuExit" xml:space="preserve"><value>Zakończ</value></data>
+</root>

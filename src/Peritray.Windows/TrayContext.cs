@@ -1,0 +1,238 @@
+using Peritray.Core;
+using Peritray.Core.Drivers;
+
+namespace Peritray.Windows;
+
+/// <summary>
+/// Owns the polling loop, the settings and the single taskbar widget. Devices come from two sources:
+/// a Logitech HID++ device (read over HID) and Bluetooth devices whose battery Windows already knows.
+/// Each enabled device becomes one item on the widget.
+/// </summary>
+internal sealed class TrayContext : ApplicationContext
+{
+    private const int MaxFailuresBeforeUnavailable = 3;
+
+    private readonly SettingsStore _store = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Peritray", "settings.json"));
+    private readonly PeritraySettings _settings;
+    private readonly System.Windows.Forms.Timer _timer;
+    private readonly TaskbarWidget _widget;
+    private SettingsPanel? _panel;
+
+    private readonly List<DeviceState> _devices = new();                       // seen this session, first seen first
+    private readonly Dictionary<string, DeviceKind> _kinds = new();            // icon kind per device name
+    private LogitechConnection? _logitech;
+    private string? _logitechDisabledName;   // the HID++ device is switched off in settings: do not open or poll it
+    private bool _refreshing;
+
+    /// <summary>Last known state of one device, so a brief dropout does not flash "unavailable".</summary>
+    private sealed class DeviceState(string name, DeviceKind kind)
+    {
+        public string Name { get; } = name;
+        public DeviceKind Kind { get; } = kind;
+        public DeviceStatus? Last { get; set; }
+        public int Failures { get; set; }
+
+        public void Record(DeviceStatus? status)
+        {
+            if (status is not null)
+            {
+                (Last, Failures) = (status, 0);
+            }
+            else if (++Failures >= MaxFailuresBeforeUnavailable)
+            {
+                Last = null;
+            }
+        }
+    }
+
+    private sealed record LogitechConnection(IPeripheralDriver Driver, IDisposable Connection, string Name, DeviceKind Kind);
+
+    public TrayContext()
+    {
+        _settings = _store.Load();
+
+        _widget = new TaskbarWidget();
+        _widget.SettingsRequested += TogglePanel;
+        _widget.SetLowBatteryPercent(_settings.LowBatteryPercent);   // the widget appears after the first read
+
+        _timer = new System.Windows.Forms.Timer { Interval = _settings.PollSeconds * 1000 };
+        _timer.Tick += async (_, _) => await RefreshAsync();
+        _timer.Start();
+        _ = RefreshAsync();
+    }
+
+    private void TogglePanel()
+    {
+        if (_panel is { IsDisposed: false })
+        {
+            _panel.Close();
+            return;
+        }
+
+        _panel = new SettingsPanel(_settings, LiveText, ApplySettings,
+            refresh: () => _ = RefreshAsync(), exit: ExitThread);
+        _panel.FormClosed += (_, _) => _panel = null;
+        _panel.ShowNear(_widget.Bounds);
+    }
+
+    private string? LiveText(string deviceName) =>
+        _devices.FirstOrDefault(d => d.Name == deviceName)?.Last?.Percent is int percent ? $"{percent}%" : null;
+
+    private bool IsEnabled(string name) => !_settings.Devices.TryGetValue(name, out bool on) || on;
+
+    /// <summary>Called after every edit in the panel: persist, then apply what takes effect immediately.</summary>
+    private void ApplySettings()
+    {
+        _store.Save(_settings);
+        _timer.Interval = _settings.PollSeconds * 1000;
+        _widget.SetLowBatteryPercent(_settings.LowBatteryPercent);
+
+        if (_logitech is { } current && !IsEnabled(current.Name))
+        {
+            current.Connection.Dispose();   // switched off: stop holding the HID interface open
+            (_logitech, _logitechDisabledName) = (null, current.Name);
+        }
+
+        Render();   // toggling a device adds or removes its item straight away
+
+        if (_logitechDisabledName is { } name && IsEnabled(name))
+        {
+            _logitechDisabledName = null;
+            _ = RefreshAsync();   // switched back on: read it now
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_refreshing) return;
+        _refreshing = true;
+        try
+        {
+            var readings = new Dictionary<string, (DeviceKind Kind, DeviceStatus? Status)>();
+            await ReadLogitechAsync(readings);
+            await ReadBluetoothAsync(readings);
+
+            foreach (var (name, reading) in readings)
+            {
+                var state = _devices.FirstOrDefault(d => d.Name == name);
+                if (state is null)
+                {
+                    state = new DeviceState(name, reading.Kind);
+                    _devices.Add(state);
+                    if (_settings.Devices.TryAdd(name, true)) _store.Save(_settings);
+                }
+                state.Record(reading.Status);
+            }
+
+            // A device seen earlier that gave no reading this time counts as a miss.
+            foreach (var missing in _devices.Where(d => !readings.ContainsKey(d.Name)))
+                missing.Record(null);
+
+            Render();
+        }
+        finally
+        {
+            _refreshing = false;
+        }
+    }
+
+    private async Task ReadLogitechAsync(Dictionary<string, (DeviceKind, DeviceStatus?)> readings)
+    {
+        if (_logitechDisabledName is { } disabled)
+        {
+            if (!IsEnabled(disabled)) return;
+            _logitechDisabledName = null;
+        }
+
+        DeviceStatus? status = null;
+        if (_logitech is not null)
+        {
+            try { status = await _logitech.Driver.ReadStatusAsync(); }
+            catch (Exception) { status = null; }
+
+            if (status is null)
+            {
+                // Lost the device (asleep, unplugged, switched wired/wireless): look for it again right away.
+                _logitech.Connection.Dispose();
+                _logitech = null;
+            }
+        }
+
+        if (_logitech is null)
+        {
+            try
+            {
+                if (await LogitechDiscovery.FindAsync() is { } found)
+                {
+                    if (_settings.Devices.TryAdd(found.Name, true)) _store.Save(_settings);
+                    if (!IsEnabled(found.Name))
+                    {
+                        found.Connection.Dispose();   // seen before and switched off: do not keep it open
+                        _logitechDisabledName = found.Name;
+                        return;
+                    }
+                    _logitech = new LogitechConnection(found.Driver, found.Connection, found.Name, found.Kind);
+                    status = found.Status;
+                }
+            }
+            catch (Exception)
+            {
+                return;
+            }
+        }
+
+        if (_logitech is not null) readings[_logitech.Name] = (_logitech.Kind, status);
+    }
+
+    private async Task ReadBluetoothAsync(Dictionary<string, (DeviceKind, DeviceStatus?)> readings)
+    {
+        IReadOnlyList<BluetoothBattery.Reading> found;
+        try { found = await Task.Run(BluetoothBattery.ReadAll); }
+        catch (Exception) { return; }
+
+        foreach (var device in found)
+        {
+            if (readings.ContainsKey(device.Name)) continue;   // already provided by the HID++ source
+
+            if (!_kinds.TryGetValue(device.Name, out var kind))
+                _kinds[device.Name] = kind = await Task.Run(() => DeviceKindLookup.For(device.Name, device.Address));
+
+            // Windows does not report charging for these devices.
+            readings[device.Name] = (kind, new DeviceStatus(device.Percent, IsCharging: false));
+        }
+    }
+
+    private void Render()
+    {
+        var items = _devices
+            .Where(d => IsEnabled(d.Name))
+            .Select(d => new WidgetItem(d.Name, d.Kind, d.Last?.Percent, d.Last?.IsCharging ?? false))
+            .ToList();
+
+        if (items.Count == 0)
+        {
+            // Everything is off, or nothing was found: show the stand-in so the settings stay reachable.
+            bool allOff = _settings.Devices.Count > 0 && !_settings.Devices.Values.Any(on => on);
+            _widget.ShowPlaceholder(Strings.Get(allOff ? "TooltipAllDisabled" : "TooltipNoDevice"));
+            return;
+        }
+
+        string tooltip = string.Join("\n", items.Select(i =>
+            i.Percent is not int percent ? string.Format(Strings.Get("TooltipUnavailable"), i.Name)
+            : string.Format(Strings.Get(i.Charging ? "TooltipCharging" : "TooltipBattery"), i.Name, percent)));
+        _widget.SetItems(items, tooltip);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _timer.Dispose();
+            _panel?.Dispose();
+            _widget.Dispose();
+            _logitech?.Connection.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}
