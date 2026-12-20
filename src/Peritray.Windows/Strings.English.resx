@@ -19,7 +19,6 @@
   <data name="TooltipAllDisabled" xml:space="preserve"><value>All devices are turned off. Right-click to change that.</value></data>
   <data name="TooltipNoDevice" xml:space="preserve"><value>No devices found. Right-click to open the settings.</value></data>
   <data name="PanelLanguage" xml:space="preserve"><value>Language</value></data>
-  <data name="LanguageSystem" xml:space="preserve"><value>System</value></data>
   <data name="MenuRefresh" xml:space="preserve"><value>Refresh</value></data>
   <data name="MenuExit" xml:space="preserve"><value>Exit</value></data>
 </root>

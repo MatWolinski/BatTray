@@ -13,7 +13,7 @@ internal sealed class SettingsPanel : Form
 {
     private static readonly int[] ThresholdOptions = { 10, 15, 20, 30 };
     private static readonly int[] PollOptions = { 30, 60, 300 };
-    private static readonly string?[] LanguageOptions = { null, UiLanguage.Polish, UiLanguage.English };   // null = system
+    private static readonly string[] LanguageOptions = { UiLanguage.Polish, UiLanguage.English };
     private const int ContentWidth = 268;   // the 300-wide panel minus 16 of padding on each side
 
     private readonly PeritraySettings _settings;
@@ -136,12 +136,8 @@ internal sealed class SettingsPanel : Form
         AddLanguageDropdown(root);
     }
 
-    private static string LanguageName(string? code) => code switch
-    {
-        UiLanguage.Polish => "Polski",
-        UiLanguage.English => "English",
-        _ => Strings.Get("LanguageSystem"),   // follows Windows
-    };
+    // Each language is named in itself, so it can be found whatever the current language is.
+    private static string LanguageName(string code) => code == UiLanguage.Polish ? "Polski" : "English";
 
     /// <summary>
     /// A small button in the top-right corner showing the current language; clicking it drops a list of
@@ -149,12 +145,15 @@ internal sealed class SettingsPanel : Form
     /// </summary>
     private void AddLanguageDropdown(Control root)
     {
-        string? current = UiLanguage.Normalize(_settings.Language);
-        int width = S(92), itemHeight = S(26);
+        string current = Strings.Language;   // the language in use: the system's unless the user chose another
+        const string Arrow = " \u25BE";   // small down-pointing triangle
+        // Wide enough for the longest language name plus the arrow, whatever the language or DPI.
+        int width = LanguageOptions.Max(code => TextRenderer.MeasureText(LanguageName(code) + Arrow, Font).Width) + S(24);
+        int itemHeight = S(26);
 
         var button = new Button
         {
-            Text = LanguageName(current) + " \u25BE",   // small down-pointing triangle
+            Text = LanguageName(current) + Arrow,
             Size = new Size(width, S(20)),
             Location = new Point(ClientSize.Width - 1 - S(16) - width, S(11)),
             FlatStyle = FlatStyle.Flat,
@@ -174,7 +173,7 @@ internal sealed class SettingsPanel : Form
         };
         for (int i = 0; i < LanguageOptions.Length; i++)
         {
-            string? code = LanguageOptions[i];
+            string code = LanguageOptions[i];
             var item = new Button
             {
                 Text = LanguageName(code),
@@ -192,7 +191,8 @@ internal sealed class SettingsPanel : Form
             {
                 list.Visible = false;
                 if (code == current) return;
-                _settings.Language = code;
+                // Choosing the system's own language goes back to following Windows; anything else is an override.
+                _settings.Language = code == Strings.SystemLanguage ? null : code;
                 _changed();   // the owner rebuilds the panel in the new language
             };
             list.Controls.Add(item);

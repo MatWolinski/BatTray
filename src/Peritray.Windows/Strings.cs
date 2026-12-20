@@ -19,13 +19,17 @@ internal static class Strings
         [UiLanguage.English] = new("Peritray.Windows.Strings.English", Assembly.GetExecutingAssembly()),
     };
 
+    /// <summary>The language Windows is set to, if supported; otherwise English.</summary>
+    public static string SystemLanguage =>
+        UiLanguage.Resolve(null, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+
     /// <summary>The language in use: the user's choice, else the system's, else English.</summary>
     public static string Language { get; private set; } = UiLanguage.Polish;
 
     /// <summary>Picks the language from the setting (null = follow the system). Returns true if it changed.</summary>
     public static bool Use(string? setting)
     {
-        string language = UiLanguage.Resolve(setting, CultureInfo.CurrentUICulture.TwoLetterISOLanguageName);
+        string language = setting is null ? SystemLanguage : UiLanguage.Resolve(setting, SystemLanguage);
         if (language == Language) return false;
         Language = language;
         return true;
