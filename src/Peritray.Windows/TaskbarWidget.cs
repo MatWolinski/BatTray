@@ -1,0 +1,260 @@
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Drawing.Text;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+
+namespace Peritray.Windows;
+
+/// <summary>
+/// A small always-on-top overlay placed on the taskbar, just left of the notification area.
+/// Windows 11 has no API for custom taskbar items, so this is a borderless layered window that
+/// follows the taskbar. Right-click opens the context menu; the widget never takes focus.
+/// </summary>
+internal sealed class TaskbarWidget : Form
+{
+    private const int WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_LAYERED = 0x80000,
+        WS_EX_NOACTIVATE = 0x08000000;
+    private const int GapToTray = 6;   // device-independent pixels between the widget and the tray
+
+    private readonly System.Windows.Forms.Timer _follow = new() { Interval = 2000 };
+    private readonly System.Windows.Forms.Timer _keepOnTop = new() { Interval = 250 };
+    private readonly System.Windows.Forms.Timer _settle = new() { Interval = 60 };
+    private readonly WinEventProc _foregroundProc;     // kept in a field so the GC cannot collect the callback
+    private IntPtr _foregroundHook;
+    private readonly ToolTip _toolTip = new() { ShowAlways = true };
+    private readonly ContextMenuStrip _menu;
+    private Bitmap? _bitmap;
+    private int? _percent;
+    private bool _charging, _available;
+    private bool _dirty = true;          // bitmap changed since it was last pushed
+    private Point _lastLocation;
+    private int _fullScreenTicks;        // consecutive ticks a full-screen app was reported
+
+    public TaskbarWidget(ContextMenuStrip menu)
+    {
+        FormBorderStyle = FormBorderStyle.None;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.Manual;
+        _menu = menu;
+
+        // The taskbar can move, restart or be covered by a full-screen app: re-place periodically.
+        _follow.Tick += (_, _) => Apply();
+        _follow.Start();
+
+        // The taskbar can raise itself above us; undo that quickly so the widget does not disappear for long.
+        _keepOnTop.Tick += (_, _) => { if (Visible) RaiseToTop(); };
+        _keepOnTop.Start();
+
+        // Clicking the taskbar makes it raise itself over us. React to the foreground change at once, and
+        // once more shortly after, because the taskbar finishes re-ordering slightly later than the event.
+        _settle.Tick += (_, _) => { _settle.Stop(); if (Visible) RaiseToTop(); };
+        _foregroundProc = (_, _, _, _, _, _, _) =>
+        {
+            if (!Visible) return;
+            RaiseToTop();
+            _settle.Stop();
+            _settle.Start();
+        };
+    }
+
+    protected override bool ShowWithoutActivation => true;
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        // EVENT_SYSTEM_FOREGROUND, out-of-context, ignoring our own process.
+        _foregroundHook = SetWinEventHook(0x0003, 0x0003, IntPtr.Zero, _foregroundProc, 0, 0, 0x0000 | 0x0002);
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        base.OnMouseUp(e);
+        if (e.Button != MouseButtons.Right) return;
+
+        // A non-activating window must become foreground first, or the menu will not close on an outside click.
+        SetForegroundWindow(Handle);
+        _menu.Show(Cursor.Position, ToolStripDropDownDirection.AboveLeft);
+    }
+
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.ExStyle |= WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
+            return cp;
+        }
+    }
+
+    public void SetStatus(int? percent, bool charging, bool available, string tooltip)
+    {
+        (_percent, _charging, _available) = (percent, charging, available);
+        _toolTip.SetToolTip(this, tooltip);
+        RenderBitmap();
+        _dirty = true;
+        Apply();
+    }
+
+    private void RenderBitmap()
+    {
+        float s = DeviceDpi / 96f;
+        int w = (int)(66 * s), h = (int)(24 * s);
+        bool lightTaskbar = IsLightTaskbar();
+        Color fg = lightTaskbar ? Color.FromArgb(32, 32, 32) : Color.White;
+        Color accent = !_available ? Color.Gray
+            : _charging ? Color.FromArgb(46, 204, 113)
+            : _percent is < 20 ? Color.FromArgb(255, 82, 82)
+            : fg;
+
+        var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;   // grayscale AA keeps alpha clean
+            // Alpha 0 pixels are click-through, so the whole rectangle gets an (invisible) alpha of 1
+            // to make the entire widget hit-testable.
+            g.Clear(Color.FromArgb(1, 0, 0, 0));
+
+            // Battery glyph: outline, fill proportional to charge, small nub.
+            float bw = 22 * s, bh = 11 * s, bx = 1 * s, by = (h - bh) / 2f;
+            using (var pen = new Pen(Color.FromArgb(200, fg), Math.Max(1f, s)))
+                g.DrawRectangle(pen, bx, by, bw, bh);
+            using (var nub = new SolidBrush(Color.FromArgb(200, fg)))
+                g.FillRectangle(nub, bx + bw + 1 * s, by + 3 * s, 2 * s, bh - 6 * s);
+            if (_available && _percent is int p)
+            {
+                float inner = (bw - 3 * s) * Math.Clamp(p, 0, 100) / 100f;
+                using var fill = new SolidBrush(accent);
+                g.FillRectangle(fill, bx + 1.5f * s, by + 1.5f * s, inner, bh - 3 * s);
+            }
+
+            string text = _available && _percent is int pct ? $"{pct}%" : "?";
+            using var font = new Font("Segoe UI", 14 * s, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var brush = new SolidBrush(accent);
+            var format = new StringFormat { LineAlignment = StringAlignment.Center };
+            g.DrawString(text, font, brush, new RectangleF(30 * s, 0, w - 30 * s, h), format);
+        }
+
+        _bitmap?.Dispose();
+        _bitmap = bmp;
+    }
+
+    /// <summary>Places the overlay next to the tray, shows or hides it, and pushes the bitmap.</summary>
+    private void Apply()
+    {
+        if (_bitmap is null) return;
+
+        var taskbar = FindWindow("Shell_TrayWnd", null);
+        RECT bar = default;
+        // Only a horizontal (bottom/top) taskbar is supported.
+        bool hide = taskbar == IntPtr.Zero
+            || !GetWindowRect(taskbar, out bar)
+            || bar.Right - bar.Left < bar.Bottom - bar.Top
+            || FullScreenDebounced();
+
+        if (hide)
+        {
+            if (Visible) Hide();
+            return;
+        }
+
+        var notify = FindWindowEx(taskbar, IntPtr.Zero, "TrayNotifyWnd", null);
+        var area = bar;
+        if (notify != IntPtr.Zero) GetWindowRect(notify, out area);
+
+        int x = area.Left - _bitmap.Width - (int)(GapToTray * DeviceDpi / 96f);
+        int y = bar.Top + (bar.Bottom - bar.Top - _bitmap.Height) / 2;
+
+        var location = new Point(x, y);
+        bool wasHidden = !Visible;
+        if (wasHidden) Show();
+        // Re-pushing the bitmap every tick made the widget blink; only do it when something changed.
+        if (_dirty || wasHidden || location != _lastLocation)
+        {
+            PushBitmap(location);
+            (_dirty, _lastLocation) = (false, location);
+        }
+        RaiseToTop();
+    }
+
+    private void RaiseToTop() =>
+        SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // HWND_TOPMOST, no move/size/activate
+
+    private void PushBitmap(Point location)
+    {
+        if (_bitmap is null || !IsHandleCreated) return;
+        IntPtr screenDc = GetDC(IntPtr.Zero);
+        IntPtr memDc = CreateCompatibleDC(screenDc);
+        IntPtr hBitmap = _bitmap.GetHbitmap(Color.FromArgb(0));
+        IntPtr old = SelectObject(memDc, hBitmap);
+        try
+        {
+            var size = _bitmap.Size;
+            var src = new Point(0, 0);
+            var blend = new BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
+            UpdateLayeredWindow(Handle, screenDc, ref location, ref size, memDc, ref src, 0, ref blend, 2);
+        }
+        finally
+        {
+            SelectObject(memDc, old);
+            DeleteObject(hBitmap);
+            DeleteDC(memDc);
+            ReleaseDC(IntPtr.Zero, screenDc);
+        }
+    }
+
+    private static bool IsLightTaskbar()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        return key?.GetValue("SystemUsesLightTheme") is int v && v == 1;
+    }
+
+    // The shell can report "busy" for a moment; hide only if it persists for two consecutive ticks.
+    private bool FullScreenDebounced()
+    {
+        _fullScreenTicks = IsFullScreenAppRunning() ? _fullScreenTicks + 1 : 0;
+        return _fullScreenTicks >= 2;
+    }
+
+    private static bool IsFullScreenAppRunning() =>
+        SHQueryUserNotificationState(out int state) == 0 && state is 2 or 3 or 4;   // busy / D3D full screen / presentation
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _follow.Dispose();
+            _keepOnTop.Dispose();
+            _settle.Dispose();
+            if (_foregroundHook != IntPtr.Zero) UnhookWinEvent(_foregroundHook);
+            _toolTip.Dispose();
+            _bitmap?.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+
+    private delegate void WinEventProc(IntPtr hook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint thread, uint time);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct RECT { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct BLENDFUNCTION { public byte BlendOp, BlendFlags, SourceConstantAlpha, AlphaFormat; }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindow(string cls, string? title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string? title);
+    [DllImport("user32.dll")] private static extern IntPtr SetWinEventHook(uint min, uint max, IntPtr module, WinEventProc proc, uint pid, uint tid, uint flags);
+    [DllImport("user32.dll")] private static extern bool UnhookWinEvent(IntPtr hook);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+    [DllImport("user32.dll")] private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref Point pptDst, ref Size psize, IntPtr hdcSrc, ref Point pptSrc, int crKey, ref BLENDFUNCTION blend, int flags);
+    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr dc, IntPtr obj);
+    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr obj);
+    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr dc);
+    [DllImport("shell32.dll")] private static extern int SHQueryUserNotificationState(out int state);
+}

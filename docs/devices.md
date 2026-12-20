@@ -8,8 +8,10 @@ Probe date: 2026-12-20. Host: Windows 11, G HUB closed.
 
 ## Logitech G502 X PLUS (Lightspeed) via USB Receiver, 046D:C547
 
-Status: **battery read works in the probe (53% observed); driver written and unit-tested against the captured
-frames, but not yet run against hardware. Discharging and charging states observed in the probe.**
+Status: **works end to end.** Probe reads 53% (discharging and charging states observed). The tray app
+(`Peritray.Windows`) running `HidppBatteryDriver` on Windows showed "Logitech: 53% (ładowanie)" with the cable
+plugged in (2026-12-20). Not yet compared against the vendor software, not yet tested over the receiver
+in the tray app, and statuses 2-7 are still unverified.
 
 HID++ interface: usage `FF00:0002`, 20-byte long reports (report ID `0x11`). The short interface
 `FF00:0001` (7 bytes) also exists and was not used.
