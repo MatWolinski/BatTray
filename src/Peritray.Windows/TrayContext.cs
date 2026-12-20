@@ -79,7 +79,7 @@ internal sealed class TrayContext : ApplicationContext
         _panel = new SettingsPanel(_settings, LiveText, ApplySettings,
             refresh: () => _ = RefreshAsync(), exit: ExitThread);
         _panel.FormClosed += (_, _) => _panel = null;
-        _panel.ShowNear(_widget.Bounds);
+        _panel.ShowNear(_widget.ScreenBounds);
     }
 
     private string? LiveText(string deviceName) =>

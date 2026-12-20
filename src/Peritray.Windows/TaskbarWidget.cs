@@ -67,6 +67,13 @@ internal sealed class TaskbarWidget : Form
 
     protected override bool ShowWithoutActivation => true;
 
+    /// <summary>
+    /// Where the widget really is on screen. The window is moved with UpdateLayeredWindow, which does not keep
+    /// <see cref="Control.Bounds"/> up to date, so anything anchored to the widget must use this instead.
+    /// </summary>
+    public Rectangle ScreenBounds =>
+        IsHandleCreated && GetWindowRect(Handle, out var r) ? Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : Bounds;
+
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
