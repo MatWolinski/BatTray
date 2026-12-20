@@ -15,7 +15,10 @@ internal static class LogitechDiscovery
     private const int VendorId = 0x046D;
     private const byte DeviceIndex = 1;
 
-    public static async Task<(IPeripheralDriver Driver, IDisposable Connection, DeviceStatus Status)?> FindAsync()
+    public sealed record Found(
+        IPeripheralDriver Driver, IDisposable Connection, DeviceStatus Status, string Name, DeviceKind Kind);
+
+    public static async Task<Found?> FindAsync()
     {
         foreach (var device in DeviceList.Local.GetHidDevices(VendorId).Where(HasLongOutputReport))
         {
@@ -23,9 +26,18 @@ internal static class LogitechDiscovery
             try
             {
                 transport = new HidppHidTransport(device);
-                var driver = new HidppBatteryDriver(transport, DeviceIndex, device.GetProductName());
+                var session = new HidppSession(transport, DeviceIndex);
+                var driver = new HidppBatteryDriver(session, device.GetProductName());
                 var status = await driver.ReadStatusAsync();
-                if (status is not null) return (driver, transport, status);
+                if (status is null)
+                {
+                    transport.Dispose();
+                    continue;
+                }
+
+                // The receiver's own product name ("USB Receiver") is useless; ask the device who it is.
+                var info = await HidppDeviceInfo.ReadAsync(session);
+                return new Found(driver, transport, status, info.Name ?? device.GetProductName(), info.Kind);
             }
             catch (Exception)
             {

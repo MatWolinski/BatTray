@@ -3,6 +3,7 @@ using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
+using Peritray.Core.Drivers.Hidpp;
 
 namespace Peritray.Windows;
 
@@ -27,6 +28,7 @@ internal sealed class TaskbarWidget : Form
     private Bitmap? _bitmap;
     private int? _percent;
     private bool _charging, _available;
+    private DeviceKind _kind;
     private bool _dirty = true;          // bitmap changed since it was last pushed
     private Point _lastLocation;
     private int _fullScreenTicks;        // consecutive ticks a full-screen app was reported
@@ -87,9 +89,9 @@ internal sealed class TaskbarWidget : Form
         }
     }
 
-    public void SetStatus(int? percent, bool charging, bool available, string tooltip)
+    public void SetStatus(int? percent, bool charging, bool available, string tooltip, DeviceKind kind)
     {
-        (_percent, _charging, _available) = (percent, charging, available);
+        (_percent, _charging, _available, _kind) = (percent, charging, available, kind);
         _toolTip.SetToolTip(this, tooltip);
         RenderBitmap();
         _dirty = true;
@@ -99,7 +101,8 @@ internal sealed class TaskbarWidget : Form
     private void RenderBitmap()
     {
         float s = DeviceDpi / 96f;
-        int w = (int)(66 * s), h = (int)(24 * s);
+        float glyph = _kind is DeviceKind.Unknown or DeviceKind.Other ? 0 : 20 * s;   // room for the device icon
+        int w = (int)(66 * s + glyph), h = (int)(24 * s);
         bool lightTaskbar = IsLightTaskbar();
         Color fg = lightTaskbar ? Color.FromArgb(32, 32, 32) : Color.White;
         Color accent = !_available ? Color.Gray
@@ -117,7 +120,8 @@ internal sealed class TaskbarWidget : Form
             g.Clear(Color.FromArgb(1, 0, 0, 0));
 
             // Battery glyph: outline, fill proportional to charge, small nub.
-            float bw = 22 * s, bh = 11 * s, bx = 1 * s, by = (h - bh) / 2f;
+            DrawDeviceGlyph(g, _kind, s, h, Color.FromArgb(220, fg));
+            float bw = 22 * s, bh = 11 * s, bx = glyph + 1 * s, by = (h - bh) / 2f;
             using (var pen = new Pen(Color.FromArgb(200, fg), Math.Max(1f, s)))
                 g.DrawRectangle(pen, bx, by, bw, bh);
             using (var nub = new SolidBrush(Color.FromArgb(200, fg)))
@@ -133,11 +137,60 @@ internal sealed class TaskbarWidget : Form
             using var font = new Font("Segoe UI", 14 * s, FontStyle.Bold, GraphicsUnit.Pixel);
             using var brush = new SolidBrush(accent);
             var format = new StringFormat { LineAlignment = StringAlignment.Center };
-            g.DrawString(text, font, brush, new RectangleF(30 * s, 0, w - 30 * s, h), format);
+            g.DrawString(text, font, brush, new RectangleF(glyph + 30 * s, 0, w - glyph - 30 * s, h), format);
         }
 
         _bitmap?.Dispose();
         _bitmap = bmp;
+    }
+
+    /// <summary>Small outline icon of the device type, drawn in the left 16 px of the widget.</summary>
+    private static void DrawDeviceGlyph(Graphics g, DeviceKind kind, float s, int h, Color color)
+    {
+        using var pen = new Pen(color, Math.Max(1f, 1.3f * s)) { LineJoin = LineJoin.Round };
+        float cx = 8 * s, top = (h - 16 * s) / 2f;
+
+        switch (kind)
+        {
+            case DeviceKind.Mouse:
+            {
+                var body = new RectangleF(cx - 5.5f * s, top, 11 * s, 16 * s);
+                using var path = RoundedRect(body, 5 * s);
+                g.DrawPath(pen, path);
+                g.DrawLine(pen, cx, body.Top, cx, body.Top + 6 * s);                       // button split
+                g.DrawLine(pen, body.Left, body.Top + 6 * s, body.Right, body.Top + 6 * s);
+                break;
+            }
+            case DeviceKind.Keyboard:
+            {
+                var body = new RectangleF(cx - 8 * s, top + 3.5f * s, 16 * s, 9 * s);
+                using var path = RoundedRect(body, 1.5f * s);
+                g.DrawPath(pen, path);
+                g.DrawLine(pen, cx - 5 * s, body.Top + 3 * s, cx + 5 * s, body.Top + 3 * s);
+                g.DrawLine(pen, cx - 4 * s, body.Top + 6 * s, cx + 4 * s, body.Top + 6 * s);
+                break;
+            }
+            case DeviceKind.Headset:
+            {
+                g.DrawArc(pen, cx - 7 * s, top, 14 * s, 14 * s, 180, 180);                 // headband
+                using var cup = new SolidBrush(color);
+                g.FillRectangle(cup, cx - 8 * s, top + 7 * s, 3.5f * s, 7 * s);
+                g.FillRectangle(cup, cx + 4.5f * s, top + 7 * s, 3.5f * s, 7 * s);
+                break;
+            }
+        }
+    }
+
+    private static GraphicsPath RoundedRect(RectangleF r, float radius)
+    {
+        float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
+        var path = new GraphicsPath();
+        path.AddArc(r.Left, r.Top, d, d, 180, 90);
+        path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
+        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
     }
 
     /// <summary>Places the overlay next to the tray, shows or hides it, and pushes the bitmap.</summary>

@@ -1,5 +1,6 @@
 using Peritray.Core;
 using Peritray.Core.Drivers;
+using Peritray.Core.Drivers.Hidpp;
 
 namespace Peritray.Windows;
 
@@ -13,6 +14,8 @@ internal sealed class TrayContext : ApplicationContext
     private readonly TaskbarWidget _widget;
     private IPeripheralDriver? _driver;
     private IDisposable? _connection;
+    private string? _name;
+    private DeviceKind _kind;
     private DeviceStatus? _lastStatus;
     private int _failures;
     private bool _refreshing;
@@ -80,6 +83,7 @@ internal sealed class TrayContext : ApplicationContext
         {
             if (await LogitechDiscovery.FindAsync() is not { } found) return null;
             (_driver, _connection) = (found.Driver, found.Connection);
+            (_name, _kind) = (found.Name, found.Kind);
             return found.Status;
         }
         catch (Exception)
@@ -93,11 +97,12 @@ internal sealed class TrayContext : ApplicationContext
         bool available = status?.Percent is not null;
         bool charging = status?.IsCharging ?? false;
 
+        string name = _name ?? Strings.Get("DeviceUnknownName");
         string tooltip = !available
-            ? Strings.Get("TooltipUnavailable")
-            : string.Format(Strings.Get(charging ? "TooltipCharging" : "TooltipBattery"), status!.Percent);
+            ? string.Format(Strings.Get("TooltipUnavailable"), name)
+            : string.Format(Strings.Get(charging ? "TooltipCharging" : "TooltipBattery"), name, status!.Percent);
 
-        _widget.SetStatus(status?.Percent, charging, available, tooltip);
+        _widget.SetStatus(status?.Percent, charging, available, tooltip, _kind);
     }
 
     protected override void Dispose(bool disposing)

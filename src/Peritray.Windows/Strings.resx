@@ -5,9 +5,10 @@
   <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
   <!-- All user-facing UI strings (Polish) live here. -->
-  <data name="TooltipBattery" xml:space="preserve"><value>Logitech: {0}%</value></data>
-  <data name="TooltipCharging" xml:space="preserve"><value>Logitech: {0}% (ładowanie)</value></data>
-  <data name="TooltipUnavailable" xml:space="preserve"><value>Logitech: niedostępne</value></data>
+  <data name="TooltipBattery" xml:space="preserve"><value>{0}: {1}%</value></data>
+  <data name="TooltipCharging" xml:space="preserve"><value>{0}: {1}% (ładowanie)</value></data>
+  <data name="TooltipUnavailable" xml:space="preserve"><value>{0}: niedostępne</value></data>
+  <data name="DeviceUnknownName" xml:space="preserve"><value>Urządzenie</value></data>
   <data name="MenuRefresh" xml:space="preserve"><value>Odśwież</value></data>
   <data name="MenuExit" xml:space="preserve"><value>Zakończ</value></data>
 </root>
