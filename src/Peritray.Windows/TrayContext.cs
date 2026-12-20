@@ -51,6 +51,7 @@ internal sealed class TrayContext : ApplicationContext
     public TrayContext()
     {
         _settings = _store.Load();
+        Strings.Use(_settings.Language);
 
         _widget = new TaskbarWidget();
         _widget.SettingsRequested += TogglePanel;
@@ -70,6 +71,11 @@ internal sealed class TrayContext : ApplicationContext
             return;
         }
 
+        OpenPanel();
+    }
+
+    private void OpenPanel()
+    {
         _panel = new SettingsPanel(_settings, LiveText, ApplySettings,
             refresh: () => _ = RefreshAsync(), exit: ExitThread);
         _panel.FormClosed += (_, _) => _panel = null;
@@ -87,6 +93,16 @@ internal sealed class TrayContext : ApplicationContext
         _store.Save(_settings);
         _timer.Interval = _settings.PollSeconds * 1000;
         _widget.SetLowBatteryPercent(_settings.LowBatteryPercent);
+
+        if (Strings.Use(_settings.Language) && _panel is { IsDisposed: false } open)
+        {
+            // The panel's texts were built in the old language: rebuild it in the new one.
+            _widget.BeginInvoke(() =>
+            {
+                open.Close();
+                OpenPanel();
+            });
+        }
 
         if (_logitech is { } current && !IsEnabled(current.Name))
         {

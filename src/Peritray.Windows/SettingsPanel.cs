@@ -13,6 +13,7 @@ internal sealed class SettingsPanel : Form
 {
     private static readonly int[] ThresholdOptions = { 10, 15, 20, 30 };
     private static readonly int[] PollOptions = { 30, 60, 300 };
+    private static readonly string?[] LanguageOptions = { null, UiLanguage.Polish, UiLanguage.English };   // null = system
     private const int ContentWidth = 268;   // the 300-wide panel minus 16 of padding on each side
 
     private readonly PeritraySettings _settings;
@@ -131,6 +132,88 @@ internal sealed class SettingsPanel : Form
 
         root.PerformLayout();
         ClientSize = root.PreferredSize + new Size(2, 2);
+
+        AddLanguageDropdown(root);
+    }
+
+    private static string LanguageName(string? code) => code switch
+    {
+        UiLanguage.Polish => "Polski",
+        UiLanguage.English => "English",
+        _ => Strings.Get("LanguageSystem"),   // follows Windows
+    };
+
+    /// <summary>
+    /// A small button in the top-right corner showing the current language; clicking it drops a list of
+    /// languages down over the panel. It is a child of the panel (not a separate window), so focus stays put.
+    /// </summary>
+    private void AddLanguageDropdown(Control root)
+    {
+        string? current = UiLanguage.Normalize(_settings.Language);
+        int width = S(92), itemHeight = S(26);
+
+        var button = new Button
+        {
+            Text = LanguageName(current) + " \u25BE",   // small down-pointing triangle
+            Size = new Size(width, S(20)),
+            Location = new Point(ClientSize.Width - 1 - S(16) - width, S(11)),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = _segment,
+            ForeColor = _fg,
+            Cursor = Cursors.Hand,
+            AccessibleName = Strings.Get("PanelLanguage"),
+        };
+        button.FlatAppearance.BorderSize = 0;
+
+        var list = new Panel
+        {
+            Visible = false,
+            Size = new Size(width, itemHeight * LanguageOptions.Length + 2),
+            Location = new Point(button.Left, button.Bottom + S(2)),
+            BackColor = _border,   // 1 px of it around the items acts as the list's border
+        };
+        for (int i = 0; i < LanguageOptions.Length; i++)
+        {
+            string? code = LanguageOptions[i];
+            var item = new Button
+            {
+                Text = LanguageName(code),
+                Bounds = new Rectangle(1, 1 + i * itemHeight, width - 2, itemHeight),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = code == current ? SegmentOn : _segment,
+                ForeColor = code == current ? Color.White : _fg,
+                TextAlign = ContentAlignment.MiddleLeft,
+                Padding = new Padding(S(8), 0, 0, 0),
+                Cursor = Cursors.Hand,
+            };
+            item.FlatAppearance.BorderSize = 0;
+            if (code != current) item.FlatAppearance.MouseOverBackColor = _border;
+            item.Click += (_, _) =>
+            {
+                list.Visible = false;
+                if (code == current) return;
+                _settings.Language = code;
+                _changed();   // the owner rebuilds the panel in the new language
+            };
+            list.Controls.Add(item);
+        }
+
+        button.Click += (_, _) => list.Visible = !list.Visible;
+
+        // A click anywhere else in the panel closes the list.
+        void Dismiss(Control control)
+        {
+            control.MouseDown += (_, _) => list.Visible = false;
+            foreach (Control child in control.Controls) Dismiss(child);
+        }
+        Dismiss(root);
+
+        // In WinForms a control added later sits behind the earlier ones, so both are brought in front of the
+        // (opaque) main panel explicitly; the list goes last so it covers the button's neighbours, not the reverse.
+        Controls.Add(button);
+        Controls.Add(list);
+        button.BringToFront();
+        list.BringToFront();
     }
 
     /// <summary>Opens the panel above (or below, for a top taskbar) the anchor, aligned to its right edge.</summary>
