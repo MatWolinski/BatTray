@@ -15,7 +15,7 @@ PNG_SIZES = (64, 128, 256, 512)
 
 
 def read_grid() -> list[str]:
-    source = (ROOT / "src/Peritray.Windows/TaskbarWidget.cs").read_text(encoding="utf-8")
+    source = (ROOT / "src/BatTray.Windows/TaskbarWidget.cs").read_text(encoding="utf-8")
     block = source[source.index("string[] Dino"):]
     rows = re.findall(r'^\s+"([.#]+)",$', block.split("};", 1)[0], re.M)
     if not rows or len({len(r) for r in rows}) != 1:
@@ -36,7 +36,7 @@ def write_svg(grid: list[str]) -> None:
         for y, row in enumerate(grid) for x, n in runs(row))
     hex_color = "#%02x%02x%02x" % COLOR
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w * 32}" height="{h * 32}" '
-           f'shape-rendering="crispEdges" fill="{hex_color}">\n  <title>Peritray</title>\n{rects}\n</svg>\n')
+           f'shape-rendering="crispEdges" fill="{hex_color}">\n  <title>BatTray</title>\n{rects}\n</svg>\n')
     (ROOT / "assets/logo.svg").write_text(svg, encoding="utf-8")
 
 

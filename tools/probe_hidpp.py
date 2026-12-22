@@ -61,7 +61,7 @@ FEATURES = (
 
 
 # --------------------------------------------------------------------------------------
-# HID++ 2.0 IRoot.GetFeature frames (mirrors src/Peritray.Core/Drivers/Hidpp/HidppRoot.cs)
+# HID++ 2.0 IRoot.GetFeature frames (mirrors src/BatTray.Core/Drivers/Hidpp/HidppRoot.cs)
 # --------------------------------------------------------------------------------------
 
 def build_get_feature(device_index: int, feature_id: int, software_id: int = SOFTWARE_ID) -> bytes:

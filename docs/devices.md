@@ -1,6 +1,6 @@
 # Device probe results
 
-Probe tools: `tools/probe_hidpp.py` (Windows, pure Python) and `tools/Peritray.Probe` (.NET; blocked by
+Probe tools: `tools/probe_hidpp.py` (Windows, pure Python) and `tools/BatTray.Probe` (.NET; blocked by
 Windows App Control on the dev machine, so the Python one was used). Default mode is read-only
 enumeration; `--hidpp` sends only `IRoot.GetFeature`. Serial numbers and device paths are not recorded.
 
@@ -9,7 +9,7 @@ Probe date: 2026-12-20. Host: Windows 11, G HUB closed.
 ## Logitech G502 X PLUS (Lightspeed) via USB Receiver, 046D:C547
 
 Status: **works end to end.** Probe reads 53% (discharging and charging states observed). The tray app
-(`Peritray.Windows`) running `HidppBatteryDriver` on Windows showed "Logitech: 53% (ładowanie)" with the cable
+(`BatTray.Windows`) running `HidppBatteryDriver` on Windows showed "Logitech: 53% (ładowanie)" with the cable
 plugged in (2026-12-20). Not yet compared against the vendor software, not yet tested over the receiver
 in the tray app, and statuses 2-7 are still unverified.
 
