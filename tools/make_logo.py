@@ -1,6 +1,7 @@
-"""Generates assets/logo.svg and assets/logo-<size>.png from the dinosaur grid in TaskbarWidget.cs.
+"""Generates assets/logo.svg and assets/logo-<size>.png from the bat grid below.
 
-The grid in the C# file is the single source of truth, so the logo and the in-app stand-in cannot drift.
+The logo is a bat (BatTray). The in-app stand-in when no device is shown stays the dinosaur in
+TaskbarWidget.cs; the two are deliberately different pictures.
 Usage: python3 tools/make_logo.py
 """
 import re
@@ -10,17 +11,26 @@ import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-COLOR = (120, 200, 120)          # same green as the in-app dinosaur
+COLOR = (120, 200, 120)          # same green as the in-app stand-in
 PNG_SIZES = (64, 128, 256, 512)
 
 
+# One character per pixel ('#' = filled; the two holes in the head are its eyes). 16 wide so every PNG size is
+# a whole multiple of a pixel.
+BAT = [
+    ".....#....#.....",
+    "..#..######..#..",
+    ".###.#.##.#.###.",
+    "#####.####.#####",
+    "######.##.######",
+    "#######..#######",
+    "#.##.##..##.##.#",
+]
+
+
 def read_grid() -> list[str]:
-    source = (ROOT / "src/BatTray.Windows/TaskbarWidget.cs").read_text(encoding="utf-8")
-    block = source[source.index("string[] Dino"):]
-    rows = re.findall(r'^\s+"([.#]+)",$', block.split("};", 1)[0], re.M)
-    if not rows or len({len(r) for r in rows}) != 1:
-        sys.exit("could not read a rectangular Dino grid from TaskbarWidget.cs")
-    return rows
+    assert len({len(r) for r in BAT}) == 1 and all(r == r[::-1] for r in BAT), "bat must be rectangular and symmetric"
+    return BAT
 
 
 def runs(row: str):
