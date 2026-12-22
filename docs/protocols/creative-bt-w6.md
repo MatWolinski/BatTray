@@ -41,3 +41,7 @@ interface). Finding that request needs a deliberate, documented reverse-engineer
 is to capture the USB traffic of a vendor application that shows the headset's battery through the dongle
 (USBPcap and Wireshark), instead of guessing commands to send. Not done: it is not known whether such an
 application exists.
+
+Checked 2026-12-22: the Creative app (Device and Bluetooth Devices pages, Bluetooth Pairing) shows no headset
+battery, so there is no application to capture. The dongle stays unsupported unless a reverse-engineering session
+with unknown commands is explicitly approved.

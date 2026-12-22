@@ -73,6 +73,12 @@ Status: **not supported; no battery value found over the dongle.** Two passive c
 paired **directly to Windows over Bluetooth** its battery works (previous section). Whether the dongle can report a
 battery at all is unknown: if it can, it would have to be asked, which means a reverse-engineering session.
 
+Creative's own app (Creative app, Windows) was checked on 2026-12-22: its Device and Bluetooth Devices pages
+(Bluetooth mode, GMAP, aptX preference, microphone input, LE Audio broadcast) and the Bluetooth Pairing page show
+no headset battery. So there is no vendor application whose USB traffic could be captured to learn the request.
+Decision: leave the dongle unsupported; the only remaining route is a deliberate reverse-engineering session
+with unknown commands, which needs the user's explicit approval (AGENTS.md).
+
 A second device, `3542:1000` "MOMENTUM 4", appeared in a later enumeration, with interfaces
 `0001:0000` (33/33/0, undefined generic desktop usage), `000B:0005` (3/2/0, telephony) and `000C:0001`
 (3/0/0, consumer control). It is not yet known how that device is connected (the headphones over USB cable,
