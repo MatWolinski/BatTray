@@ -31,7 +31,7 @@ internal sealed class TrayContext : ApplicationContext
     private sealed class DeviceState(string name, DeviceKind kind)
     {
         public string Name { get; } = name;
-        public DeviceKind Kind { get; } = kind;
+        public DeviceKind Kind { get; set; } = kind;
         public DeviceStatus? Last { get; set; }
         public int Failures { get; set; }
 
@@ -143,6 +143,7 @@ internal sealed class TrayContext : ApplicationContext
                     _devices.Add(state);
                     if (_settings.Devices.TryAdd(name, true)) _store.Save(_settings);
                 }
+                if (state.Kind == DeviceKind.Unknown) state.Kind = reading.Kind;   // the icon can be learned later
                 state.Record(reading.Status);
             }
 
@@ -219,7 +220,12 @@ internal sealed class TrayContext : ApplicationContext
             if (readings.ContainsKey(device.Name)) continue;   // already provided by the HID++ source
 
             if (!_kinds.TryGetValue(device.Name, out var kind))
-                _kinds[device.Name] = kind = await Task.Run(() => DeviceKindLookup.For(device.Name, device.Address));
+            {
+                kind = await Task.Run(() => DeviceKindLookup.For(device.Name, device.Address));
+                // Right after startup a BLE keyboard may not expose its HID interfaces yet: do not cache
+                // "unknown", ask again on the next poll.
+                if (kind != DeviceKind.Unknown) _kinds[device.Name] = kind;
+            }
 
             // Windows does not report charging for these devices.
             readings[device.Name] = (kind, new DeviceStatus(device.Percent, IsCharging: false));
