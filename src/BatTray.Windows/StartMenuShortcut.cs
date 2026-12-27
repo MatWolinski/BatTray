@@ -1,10 +1,14 @@
+using System.Diagnostics;
+using BatTray.Core;
+
 namespace BatTray.Windows;
 
 /// <summary>A Start menu entry, so that searching Windows for "BatTray" finds the program wherever it was
-/// unzipped.</summary>
+/// unzipped. It stays on the newest version that was run.</summary>
 internal static class StartMenuShortcut
 {
-    /// <summary>Creates the shortcut, or repoints it after the program was moved. Never throws.</summary>
+    /// <summary>Creates the shortcut, or repoints it if its target is gone or is an older version. Never throws.
+    /// </summary>
     public static void Ensure()
     {
         string exe = Environment.ProcessPath!;
@@ -15,7 +19,10 @@ internal static class StartMenuShortcut
             string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "BatTray.lnk");
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
             var link = shell.CreateShortcut(path);   // reads the existing one, if any
-            if (string.Equals((string)link.TargetPath, exe, StringComparison.OrdinalIgnoreCase)) return;
+            string target = link.TargetPath;
+            if (string.Equals(target, exe, StringComparison.OrdinalIgnoreCase)) return;
+            if (File.Exists(target) && !AutostartCommand.IsOlder(
+                    FileVersionInfo.GetVersionInfo(target).ProductVersion, Application.ProductVersion)) return;
             link.TargetPath = exe;
             link.WorkingDirectory = Path.GetDirectoryName(exe);
             link.Save();

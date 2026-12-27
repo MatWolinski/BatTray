@@ -11,8 +11,7 @@ namespace BatTray.Windows;
 /// </summary>
 internal sealed class TrayContext : ApplicationContext
 {
-    private readonly SettingsStore _store = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BatTray", "settings.json"));
+    private readonly SettingsStore _store = new(SettingsStore.DefaultPath);
     private readonly BatTraySettings _settings;
     private readonly System.Windows.Forms.Timer _timer;
     private readonly TaskbarWidget _widget;
@@ -73,14 +72,13 @@ internal sealed class TrayContext : ApplicationContext
         _ = RefreshAsync();
         SelfUpdate.CleanUp(Environment.ProcessPath!);
         StartMenuShortcut.Ensure();
+        InstalledCopy.UpdateVersion();
         var ui = SynchronizationContext.Current!;   // installed when the widget was created
         _showSettingsWait = ThreadPool.RegisterWaitForSingleObject(showSettings, (_, _) => ui.Post(_ =>
         {
             if (_panel is not { IsDisposed: false }) TogglePanel(null);
         }, null), null, Timeout.Infinite, executeOnlyOnce: false);
-        if (Autostart.Repair())
-            MessageBox.Show(string.Format(Strings.Get("AutostartRepaired"), Environment.ProcessPath), "BatTray",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if (Autostart.Repair() is { } changed) Autostart.ShowRepaired(changed);
     }
 
     private void RefreshSoon()

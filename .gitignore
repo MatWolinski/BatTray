@@ -3,6 +3,9 @@
 ##
 ## Get latest from `dotnet new gitignore`
 
+# Installer build output
+installer/Output/
+
 # dotenv files
 .env
 

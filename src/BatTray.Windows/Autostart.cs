@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection;
 using BatTray.Core;
 using Microsoft.Win32;
@@ -23,16 +24,27 @@ internal static class Autostart
         else key.DeleteValue(ValueName, throwOnMissingValue: false);
     }
 
-    /// <summary>If the user turned autostart on but the stored file is gone, points it at this program.
-    /// Returns true if it did.</summary>
-    public static bool Repair()
+    /// <summary>If the user turned autostart on but the stored file is gone or is an older version, points it at
+    /// this program. Returns the resource key of the message to show, or null if nothing changed.</summary>
+    public static string? Repair()
     {
         using var key = Registry.CurrentUser.OpenSubKey(KeyPath);
-        if (key?.GetValue(ValueName) is not string command || !AutostartCommand.IsStale(command, File.Exists))
-            return false;
-        Set(true);
-        return true;
+        if (key?.GetValue(ValueName) is not string command) return null;
+
+        string? message = null;
+        if (AutostartCommand.IsStale(command, File.Exists))
+            message = "AutostartRepaired";
+        else if (command.Split('"') is ["", var target, ..]
+                 && AutostartCommand.IsOlder(FileVersionInfo.GetVersionInfo(target).ProductVersion, Application.ProductVersion))
+            message = "AutostartTakenOver";
+
+        if (message is not null) Set(true);
+        return message;
     }
+
+    public static void ShowRepaired(string messageKey) =>
+        MessageBox.Show(string.Format(Strings.Get(messageKey), Environment.ProcessPath), "BatTray",
+            MessageBoxButtons.OK, MessageBoxIcon.Information);
 
     private static string Command()
     {

@@ -7,6 +7,9 @@ public sealed class SettingsStore
 {
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
+    public static string DefaultPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BatTray", "settings.json");
+
     private readonly string _path;
 
     public SettingsStore(string path) => _path = path;
