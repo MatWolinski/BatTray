@@ -1,0 +1,31 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet test -c Release
+      - name: Publish and release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dotnet publish src/BatTray.Windows -c Release -r win-x64 --self-contained \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:DebugType=none -p:EnableCompressionInSingleFile=true -p:Version="${GITHUB_REF_NAME#v}" -o publish
+          cp LICENSE publish/
+          zip="BatTray-${GITHUB_REF_NAME}-win-x64.zip"
+          (cd publish && 7z a "../$zip" .)
+          sha256sum "$zip" > "$zip.sha256"
+          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" --title "$GITHUB_REF_NAME" --generate-notes
