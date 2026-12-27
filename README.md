@@ -46,6 +46,9 @@ set the refresh interval and start BatTray with Windows. Settings are stored in
 `%APPDATA%\BatTray\settings.json`. When no device is shown, the widget turns into a small dinosaur so
 the panel is always reachable.
 
+If you move the program's folder, run BatTray once from the new place: it notices that "start with Windows"
+points to a missing file, fixes the path and tells you.
+
 ## Building
 
 Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download).

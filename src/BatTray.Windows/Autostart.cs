@@ -1,9 +1,10 @@
 using System.Reflection;
+using BatTray.Core;
 using Microsoft.Win32;
 
 namespace BatTray.Windows;
 
-/// <summary>Start with Windows, through the per-user Run key. Only changed by an explicit user action.</summary>
+/// <summary>Start with Windows, through the per-user Run key. Turned on or off only by the user.</summary>
 internal static class Autostart
 {
     private const string KeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
@@ -20,6 +21,17 @@ internal static class Autostart
         using var key = Registry.CurrentUser.CreateSubKey(KeyPath);
         if (enabled) key.SetValue(ValueName, Command());
         else key.DeleteValue(ValueName, throwOnMissingValue: false);
+    }
+
+    /// <summary>If the user turned autostart on but the stored file is gone, points it at this program.
+    /// Returns true if it did.</summary>
+    public static bool Repair()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(KeyPath);
+        if (key?.GetValue(ValueName) is not string command || !AutostartCommand.IsStale(command, File.Exists))
+            return false;
+        Set(true);
+        return true;
     }
 
     private static string Command()
