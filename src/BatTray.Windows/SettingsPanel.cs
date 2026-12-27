@@ -63,8 +63,7 @@ internal sealed class SettingsPanel : Form
         if (deviceNames.Count == 0)
             root.Controls.Add(new Label { Text = Strings.Get("PanelNoDevices"), AutoSize = true, ForeColor = _muted,
                 Margin = new Padding(0, 2, 0, S(10)) });
-        // A plain panel with explicit bounds: name on the left, live percentage right-aligned in its own column.
-        int rowHeight = S(26), valueWidth = S(56), contentWidth = S(ContentWidth);   // 56 fits "100%"
+        int rowHeight = S(26), contentWidth = S(ContentWidth);
         var names = deviceNames.OrderBy(_settings.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList();
         var devices = new Panel
         {
@@ -74,85 +73,20 @@ internal sealed class SettingsPanel : Form
         };
         var tips = new ToolTip();
         Disposed += (_, _) => tips.Dispose();
-        int editWidth = S(26);
-        for (int row = 0; row < names.Count; row++)
+        for (int i = 0; i < names.Count; i++)
         {
-            string device = names[row];
-            var box = new CheckBox
+            string device = names[i];
+            var row = new DeviceRow(new Size(contentWidth, rowHeight), DeviceDpi / 96f, tips, _back, _fg, _muted, _segment,
+                on: !_settings.Devices.TryGetValue(device, out bool on) || on,
+                toggle: value => { _settings.Devices[device] = value; _changed(); },
+                live: liveText(device),
+                name: () => _settings.DisplayName(device),
+                rename: name => { _settings.Rename(device, name); _changed(); })
             {
-                Text = _settings.DisplayName(device),
-                UseMnemonic = false,   // a "&" in a name is just a character
-                Checked = !_settings.Devices.TryGetValue(device, out bool on) || on,
-                Bounds = new Rectangle(0, row * rowHeight, contentWidth - valueWidth - editWidth, rowHeight),
-                AutoEllipsis = true,
-                FlatStyle = FlatStyle.Flat,
-                ForeColor = _fg,
+                Location = new Point(0, i * rowHeight),
             };
-            box.FlatAppearance.MouseOverBackColor = _back;      // no highlight on hover or press
-            box.FlatAppearance.MouseDownBackColor = _back;
-            box.CheckedChanged += (_, _) => { _settings.Devices[device] = box.Checked; _changed(); };
-
-            var live = liveText(device);
-            var value = new Label
-            {
-                Text = live?.Text ?? "",
-                Bounds = new Rectangle(contentWidth - valueWidth, row * rowHeight, valueWidth, rowHeight),
-                TextAlign = ContentAlignment.MiddleRight,
-                ForeColor = live?.Asleep == true ? _muted : _fg,
-            };
-            var editor = new TextBox
-            {
-                Bounds = new Rectangle(0, row * rowHeight + S(1), contentWidth - valueWidth - editWidth, rowHeight),
-                BorderStyle = BorderStyle.FixedSingle,
-                BackColor = _segment,
-                ForeColor = _fg,
-                MaxLength = 40,
-                Visible = false,
-            };
-            var edit = new Button
-            {
-                Text = "\u270E",   // pencil
-                Bounds = new Rectangle(contentWidth - valueWidth - editWidth, row * rowHeight, editWidth, rowHeight),
-                FlatStyle = FlatStyle.Flat,
-                ForeColor = _muted,
-                Cursor = Cursors.Hand,
-                AccessibleName = Strings.Get("PanelRename"),
-            };
-            edit.FlatAppearance.BorderSize = 0;
-            tips.SetToolTip(edit, Strings.Get("PanelRename"));
-
-            // Enter, clicking elsewhere and closing the panel keep the new name; Escape drops it.
-            void Finish(bool keep)
-            {
-                if (!editor.Visible) return;
-                editor.Visible = false;
-                box.Visible = true;
-                if (!keep) return;
-                _settings.Rename(device, editor.Text);
-                box.Text = _settings.DisplayName(device);
-                _changed();
-            }
-            edit.Click += (_, _) =>
-            {
-                editor.Text = _settings.DisplayName(device);
-                box.Visible = false;
-                editor.Visible = true;
-                editor.Focus();
-                editor.SelectAll();
-            };
-            editor.KeyDown += (_, e) =>
-            {
-                if (e.KeyCode is not (Keys.Enter or Keys.Escape)) return;
-                e.SuppressKeyPress = true;   // no beep
-                Finish(keep: e.KeyCode == Keys.Enter);
-            };
-            editor.Leave += (_, _) => Finish(keep: true);
-            FormClosing += (_, _) => Finish(keep: true);
-
-            devices.Controls.Add(box);
-            devices.Controls.Add(editor);
-            devices.Controls.Add(edit);
-            devices.Controls.Add(value);
+            FormClosing += (_, _) => row.Commit();
+            devices.Controls.Add(row);
         }
         if (names.Count > 0) root.Controls.Add(devices);
 
