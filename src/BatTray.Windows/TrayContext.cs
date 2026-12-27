@@ -18,6 +18,9 @@ internal sealed class TrayContext : ApplicationContext
     private readonly System.Windows.Forms.Timer _timer;
     private readonly TaskbarWidget _widget;
     private SettingsPanel? _panel;
+    private readonly TrayIcon _trayIcon = new();
+    private Rectangle? _panelAnchor;       // where the tray icon was clicked; null = next to the widget
+    private long _panelClosedAt;
 
     private readonly List<DeviceState> _devices = new();                       // seen this session, first seen first
     // A device is present while it has a reading (Last); it is dropped after a few misses. The on/off choice per
@@ -60,7 +63,13 @@ internal sealed class TrayContext : ApplicationContext
         Strings.Use(_settings.Language);
 
         _widget = new TaskbarWidget();
-        _widget.SettingsRequested += TogglePanel;
+        _widget.SettingsRequested += () => TogglePanel(null);
+        // Clicking the icon takes focus from the open panel, which closes it first: do not reopen it at once.
+        _trayIcon.Clicked += () =>
+        {
+            if (Environment.TickCount64 - _panelClosedAt > 300) TogglePanel(new Rectangle(Cursor.Position, new Size(1, 1)));
+        };
+        _trayIcon.Visible = _settings.ShowTrayIcon;
         _widget.SetLowBatteryPercent(_settings.LowBatteryPercent);   // the widget appears after the first read
 
         _timer = new System.Windows.Forms.Timer { Interval = _settings.PollSeconds * 1000 };
@@ -100,7 +109,7 @@ internal sealed class TrayContext : ApplicationContext
         _newerVersion = await LatestRelease.FindNewerAsync() ?? _newerVersion;
     }
 
-    private void TogglePanel()
+    private void TogglePanel(Rectangle? anchor)
     {
         if (_panel is { IsDisposed: false })
         {
@@ -108,6 +117,7 @@ internal sealed class TrayContext : ApplicationContext
             return;
         }
 
+        _panelAnchor = anchor;
         OpenPanel();
     }
 
@@ -116,8 +126,8 @@ internal sealed class TrayContext : ApplicationContext
         _panel = new SettingsPanel(_settings, PresentDeviceNames(), LiveText, ApplySettings,
             refresh: () => _ = RefreshFromPanelAsync(), exit: ExitThread,
             _newerVersion, _updating, update: () => _ = UpdateAsync());
-        _panel.FormClosed += (_, _) => _panel = null;
-        _panel.ShowNear(_widget.ScreenBounds);
+        _panel.FormClosed += (_, _) => (_panel, _panelClosedAt) = (null, Environment.TickCount64);
+        _panel.ShowNear(_panelAnchor ?? _widget.ScreenBounds);
     }
 
     /// <summary>Devices found right now (or switched off by the user while present), in first-seen order.</summary>
@@ -134,6 +144,7 @@ internal sealed class TrayContext : ApplicationContext
         _store.Save(_settings);
         _timer.Interval = _settings.PollSeconds * 1000;
         _widget.SetLowBatteryPercent(_settings.LowBatteryPercent);
+        _trayIcon.Visible = _settings.ShowTrayIcon;
 
         if (Strings.Use(_settings.Language) && _panel is { IsDisposed: false } open)
         {
@@ -286,7 +297,9 @@ internal sealed class TrayContext : ApplicationContext
         {
             // Everything found is off, or nothing was found: show the stand-in so the settings stay reachable.
             bool allOff = present.Count > 0;
-            _widget.ShowPlaceholder(Strings.Get(allOff ? "TooltipAllDisabled" : "TooltipNoDevice"));
+            string hint = Strings.Get(allOff ? "TooltipAllDisabled" : "TooltipNoDevice");
+            _widget.ShowPlaceholder(hint);
+            _trayIcon.Tooltip = hint;
             return;
         }
 
@@ -294,6 +307,7 @@ internal sealed class TrayContext : ApplicationContext
             i.Percent is not int percent ? string.Format(Strings.Get("TooltipUnavailable"), i.Name)
             : string.Format(Strings.Get(i.Charging ? "TooltipCharging" : "TooltipBattery"), i.Name, percent)));
         _widget.SetItems(items, tooltip);
+        _trayIcon.Tooltip = tooltip;
     }
 
     protected override void Dispose(bool disposing)
@@ -303,6 +317,7 @@ internal sealed class TrayContext : ApplicationContext
             _timer.Dispose();
             _panel?.Dispose();
             _widget.Dispose();
+            _trayIcon.Dispose();
             _logitech?.Connection.Dispose();
         }
         base.Dispose(disposing);

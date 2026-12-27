@@ -25,4 +25,5 @@
   <data name="PanelRefreshing" xml:space="preserve"><value>Refreshing…</value></data>
   <data name="MenuRefresh" xml:space="preserve"><value>Refresh</value></data>
   <data name="MenuExit" xml:space="preserve"><value>Exit</value></data>
+  <data name="PanelTrayIcon" xml:space="preserve"><value>Show tray icon</value></data>
 </root>

@@ -9,6 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\..\assets\logo-64.png" LogicalName="logo.png" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\BatTray.Core\BatTray.Core.csproj" />
     <PackageReference Include="HidSharp" Version="2.6.4" />
   </ItemGroup>

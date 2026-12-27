@@ -12,6 +12,9 @@ public sealed class BatTraySettings
     /// <summary>How often devices are read.</summary>
     public int PollSeconds { get; set; } = DefaultPollSeconds;
 
+    /// <summary>Also show an icon in the notification area.</summary>
+    public bool ShowTrayIcon { get; set; }
+
     /// <summary>"pl" or "en"; null means follow the system language. See <see cref="UiLanguage"/>.</summary>
     public string? Language { get; set; }
 
