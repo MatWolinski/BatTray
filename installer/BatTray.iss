@@ -40,7 +40,20 @@ Type: files; Name: "{app}\BatTray.Windows.exe.old"
 Type: files; Name: "{app}\BatTray.Windows.exe.new"
 
 [Code]
-// "Start with Windows" is written by the program itself, so uninstall has to remove it.
+// "Start with Windows" is written by the program itself. If the user has it on, installing moves it to the
+// installed copy, even from a copy of the same version. It is never turned on here.
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Command: String;
+begin
+  if (CurStep = ssPostInstall)
+    and RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'BatTray', Command)
+    and (Copy(Command, 1, 1) = '"') then
+    RegWriteStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', 'BatTray',
+      ExpandConstant('"{app}\BatTray.Windows.exe"'));
+end;
+
+// Uninstall has to remove it too.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then

@@ -42,6 +42,10 @@ internal static class Autostart
         return message;
     }
 
+    public static void ShowRepaired(string messageKey) =>
+        MessageBox.Show(string.Format(Strings.Get(messageKey), Environment.ProcessPath), "BatTray",
+            MessageBoxButtons.OK, MessageBoxIcon.Information);
+
     private static string Command()
     {
         string exe = Environment.ProcessPath!;
