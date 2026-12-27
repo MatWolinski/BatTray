@@ -122,7 +122,20 @@ internal sealed class SettingsPanel : Form
             Margin = new Padding(0, S(4), 0, S(10)),
         };
         autostart.CheckedChanged += (_, _) => Autostart.Set(autostart.Checked);
+        autostart.Margin = new Padding(0, S(4), 0, 0);
         root.Controls.Add(autostart);
+
+        var trayIcon = new CheckBox
+        {
+            Text = Strings.Get("PanelTrayIcon"),
+            Checked = _settings.ShowTrayIcon,
+            AutoSize = true,
+            FlatStyle = FlatStyle.Flat,
+            ForeColor = _fg,
+            Margin = new Padding(0, 0, 0, S(10)),
+        };
+        trayIcon.CheckedChanged += (_, _) => { _settings.ShowTrayIcon = trayIcon.Checked; _changed(); };
+        root.Controls.Add(trayIcon);
 
         // Actions
         var actions = new Panel { Size = new Size(S(ContentWidth), S(32)), Margin = new Padding(0), BackColor = _back };

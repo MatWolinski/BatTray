@@ -42,7 +42,8 @@ This does not help with Smart App Control.
 ## Settings
 
 Right-click the widget. The panel lets you switch devices on or off, set the low-battery threshold,
-set the refresh interval and start BatTray with Windows. Settings are stored in
+set the refresh interval, start BatTray with Windows and add an optional tray icon (the way into the
+settings when the taskbar is vertical and the widget is hidden). Settings are stored in
 `%APPDATA%\BatTray\settings.json`. When no device is shown, the widget turns into a small dinosaur so
 the panel is always reachable.
 
