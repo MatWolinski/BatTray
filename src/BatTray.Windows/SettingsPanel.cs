@@ -132,14 +132,17 @@ internal sealed class SettingsPanel : Form
         root.Controls.Add(actions);
 
         // The release workflow stamps the version from the tag; a local build shows the default from Directory.Build.props.
-        root.Controls.Add(new Label
+        var about = new LinkLabel
         {
             Text = $"BatTray {Application.ProductVersion}",
             Size = new Size(S(ContentWidth), S(18)),
             TextAlign = ContentAlignment.BottomRight,
-            ForeColor = _muted,
+            LinkColor = _muted,   // looks like plain text until hovered
+            LinkBehavior = LinkBehavior.HoverUnderline,
             Margin = new Padding(0),
-        });
+        };
+        about.LinkClicked += (_, _) => { Close(); LatestRelease.OpenProjectPage(); };
+        root.Controls.Add(about);
         if (newerVersion is not null)
         {
             var link = new LinkLabel
