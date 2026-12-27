@@ -1,11 +1,11 @@
-# Peritray — agent guide
+# BatTray — agent guide
 
 Shared instructions for all AI coding agents (Claude Code, Codex, Gemini CLI, etc.).
 Keep this file as the single source of truth. `CLAUDE.md` imports it.
 
 ## What this project is
 
-Peritray is a lightweight Windows tray application that shows battery levels and
+BatTray is a lightweight Windows tray application that shows battery levels and
 basic settings for wireless peripherals (mouse, keyboard, headphones) and lets the
 user choose which devices appear and how. It replaces heavy vendor software such as
 Logitech G HUB, in the same spirit as G-Helper replacing ASUS Armoury Crate.
@@ -23,12 +23,12 @@ record the result in `docs/devices.md` (create it when the first probe is done).
 
 ## Architecture
 
-- `src/Peritray.Core/`: device drivers and battery/settings logic. No UI references.
+- `src/BatTray.Core/`: device drivers and battery/settings logic. No UI references.
   - `Drivers/` one class per protocol or vendor (`IPeripheralDriver`).
   - Core must stay testable without hardware.
-- `src/Peritray.Windows/`: tray application (WinForms `NotifyIcon`), one tray icon per
+- `src/BatTray.Windows/`: tray application (WinForms `NotifyIcon`), one tray icon per
   selected device, rendered dynamically with the battery percentage.
-- `src/Peritray.Core.Tests/`: unit tests, including parsers for protocol frames.
+- `src/BatTray.Core.Tests/`: unit tests, including parsers for protocol frames.
 
 Windows-first. Keep Core free of Windows-only types so a future cross-platform UI is
 possible, but do not build cross-platform support now.
