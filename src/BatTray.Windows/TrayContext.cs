@@ -38,7 +38,9 @@ internal sealed class TrayContext : ApplicationContext
 
     private sealed record LogitechConnection(IPeripheralDriver Driver, IDisposable Connection, string Name, DeviceKind Kind);
 
-    public TrayContext()
+    private readonly RegisteredWaitHandle _showSettingsWait;
+
+    public TrayContext(WaitHandle showSettings)
     {
         _settings = _store.Load();
         Strings.Use(_settings.Language);
@@ -70,6 +72,12 @@ internal sealed class TrayContext : ApplicationContext
         _ = CheckForUpdateAsync();
         _ = RefreshAsync();
         SelfUpdate.CleanUp(Environment.ProcessPath!);
+        StartMenuShortcut.Ensure();
+        var ui = SynchronizationContext.Current!;   // installed when the widget was created
+        _showSettingsWait = ThreadPool.RegisterWaitForSingleObject(showSettings, (_, _) => ui.Post(_ =>
+        {
+            if (_panel is not { IsDisposed: false }) TogglePanel(null);
+        }, null), null, Timeout.Infinite, executeOnlyOnce: false);
         if (Autostart.Repair())
             MessageBox.Show(string.Format(Strings.Get("AutostartRepaired"), Environment.ProcessPath), "BatTray",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -330,6 +338,7 @@ internal sealed class TrayContext : ApplicationContext
     {
         if (disposing)
         {
+            _showSettingsWait.Unregister(null);
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;   // a static event
             _soon.Dispose();
             _timer.Dispose();

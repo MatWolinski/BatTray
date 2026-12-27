@@ -1,4 +1,4 @@
-"""Generates assets/logo.svg and assets/logo-<size>.png from the bat grid below.
+"""Generates assets/logo.svg, assets/logo.ico and assets/logo-<size>.png from the bat grid below.
 
 The logo is a bat (BatTray). The in-app stand-in when no device is shown stays the dinosaur in
 TaskbarWidget.cs; the two are deliberately different pictures.
@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 COLOR = (120, 200, 120)          # same green as the in-app stand-in
 PNG_SIZES = (64, 128, 256, 512)
+ICO_SIZES = (16, 32, 48, 64, 128, 256)     # the program's icon in Explorer and the Start menu
 
 
 # One character per pixel ('#' = filled; the two holes in the head are its eyes). 16 wide so every PNG size is
@@ -67,14 +68,29 @@ def write_pngs(grid: list[str]) -> None:
         for x, c in enumerate(row):
             if c == "#":
                 cells[top + y][x] = ink
-    for size in PNG_SIZES:
+    def scaled(size: int) -> bytes:
         k = size // side
         rows = [b"".join(px * k for px in line) for line in cells for _ in range(k)]
-        (ROOT / f"assets/logo-{size}.png").write_bytes(png(side * k, side * k, rows))
+        return png(side * k, side * k, rows)
+
+    for size in PNG_SIZES:
+        (ROOT / f"assets/logo-{size}.png").write_bytes(scaled(size))
+    write_ico([(size, scaled(size)) for size in ICO_SIZES])
+
+
+def write_ico(images: list[tuple[int, bytes]]) -> None:
+    """An ICO holding PNG images: a header, one directory entry per image, then the images."""
+    offset = 6 + 16 * len(images)
+    entries = b""
+    for size, data in images:
+        entries += struct.pack("<BBBBHHII", size % 256, size % 256, 0, 0, 1, 32, len(data), offset)   # 0 means 256
+        offset += len(data)
+    header = struct.pack("<HHH", 0, 1, len(images))
+    (ROOT / "assets/logo.ico").write_bytes(header + entries + b"".join(data for _, data in images))
 
 
 if __name__ == "__main__":
     grid = read_grid()
     write_svg(grid)
     write_pngs(grid)
-    print(f"wrote assets/logo.svg and {len(PNG_SIZES)} PNGs from a {len(grid[0])}x{len(grid)} grid")
+    print(f"wrote assets/logo.svg and {len(PNG_SIZES)} PNGs and logo.ico from a {len(grid[0])}x{len(grid)} grid")

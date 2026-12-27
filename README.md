@@ -33,6 +33,9 @@ Download `BatTray-<version>-win-x64.zip` from the
 stay (the "start with Windows" option remembers that location) and run `BatTray.Windows.exe`. No .NET
 installation is needed.
 
+On first run BatTray adds itself to the Start menu, so you can find it by searching for "BatTray". Starting it
+while it is already running opens the settings panel.
+
 The binary is not signed. Windows SmartScreen may warn about it, and Smart App Control, if turned on, blocks it.
 
 To avoid the SmartScreen warning, unblock the zip **before** unzipping it: right-click it, choose
