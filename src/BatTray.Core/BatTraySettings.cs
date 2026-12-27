@@ -34,6 +34,28 @@ public sealed class BatTraySettings
         else Names[device] = name;
     }
 
+    /// <summary>The order the user arranged devices in, by reported name.</summary>
+    public List<string> Order { get; set; } = new();
+
+    /// <summary>Arranged devices first, in that order; the rest by the name shown.</summary>
+    public List<string> Sorted(IEnumerable<string> devices) => devices
+        .OrderBy(d => Order.IndexOf(d) is var i && i >= 0 ? i : int.MaxValue)
+        .ThenBy(DisplayName, StringComparer.CurrentCultureIgnoreCase)
+        .ToList();
+
+    /// <summary>Moves a device one place up (-1) or down (+1) among those currently listed.</summary>
+    public void Move(IReadOnlyList<string> listed, string device, int step)
+    {
+        var moved = Sorted(listed);
+        int from = moved.IndexOf(device), to = from + step;
+        if (from < 0 || to < 0 || to >= moved.Count) return;
+        (moved[from], moved[to]) = (moved[to], moved[from]);
+
+        // Devices that are away keep their places; the listed ones are dealt into the remaining slots.
+        var next = new Queue<string>(moved);
+        Order = Order.Union(Sorted(listed)).ToList().Select(d => listed.Contains(d) ? next.Dequeue() : d).ToList();
+    }
+
     /// <summary>Repairs values a hand-edited file may contain.</summary>
     public BatTraySettings Normalize()
     {
@@ -42,6 +64,7 @@ public sealed class BatTraySettings
         Language = UiLanguage.Normalize(Language);
         Devices ??= new();
         Names ??= new();
+        Order ??= new();
         foreach (var device in Names.Keys.Where(k => string.IsNullOrWhiteSpace(Names[k])).ToList()) Names.Remove(device);
         return this;
     }

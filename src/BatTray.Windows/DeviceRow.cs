@@ -2,7 +2,8 @@ namespace BatTray.Windows;
 
 /// <summary>
 /// One device in the settings panel: an on/off box, the live percentage and a pencil. The pencil turns the row into
-/// a name editor with buttons to keep the new name, drop it, or go back to the reported one.
+/// a name editor with arrows to move the device, and buttons to keep the new name, drop it, or go back to the
+/// reported one.
 /// </summary>
 internal sealed class DeviceRow : Panel
 {
@@ -15,6 +16,9 @@ internal sealed class DeviceRow : Panel
     private readonly Func<string> _name;
     private readonly Action<string> _rename;
     private bool _editing;
+
+    /// <summary>Raised by the arrows: -1 up, +1 down.</summary>
+    public event Action<int>? MoveRequested;
 
     /// <param name="name">The name to show now.</param>
     /// <param name="rename">Stores a new name; an empty one restores the reported name.</param>
@@ -49,7 +53,7 @@ internal sealed class DeviceRow : Panel
             ForeColor = live?.Asleep == true ? muted : fg,
         };
 
-        // Icons from the Windows icon font: edit, accept, cancel, delete.
+        // Icons from the Windows icon font: edit, up, down, accept, cancel, delete.
         var icons = new Font("Segoe MDL2 Assets", 9f);
         Disposed += (_, _) => icons.Dispose();
         Button IconButton(string glyph, string tip, Action click)
@@ -73,6 +77,8 @@ internal sealed class DeviceRow : Panel
 
         _pencil = IconButton("\uE70F", "PanelRename", BeginEdit);
         _pencil.Location = new Point(size.Width - valueWidth - button, 0);
+        _editButtons.Add(IconButton("\uE70E", "PanelMoveUp", () => MoveRequested?.Invoke(-1)));
+        _editButtons.Add(IconButton("\uE70D", "PanelMoveDown", () => MoveRequested?.Invoke(+1)));
         _editButtons.Add(IconButton("\uE73E", "PanelSave", () => Finish(_editor!.Text)));
         _editButtons.Add(IconButton("\uE711", "PanelCancel", () => Finish(null)));
         _editButtons.Add(IconButton("\uE74D", "PanelResetName", () => Finish("")));
