@@ -35,6 +35,10 @@ installation is needed.
 
 The binary is not signed. Windows SmartScreen may warn about it, and Smart App Control, if turned on, blocks it.
 
+To avoid the SmartScreen warning, unblock the zip **before** unzipping it: right-click it, choose
+**Properties**, tick **Unblock** and press **OK**. Do this only for a zip downloaded from the release page above.
+This does not help with Smart App Control.
+
 ## Settings
 
 Right-click the widget. The panel lets you switch devices on or off, set the low-battery threshold,
