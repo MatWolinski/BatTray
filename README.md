@@ -12,6 +12,10 @@ The widget sits on the taskbar, just left of the notification area: a device ico
 percentage. It turns green while charging and red when the battery is low. Right-click it to open the
 settings panel.
 
+<p align="center">
+  <img src="assets/screenshot.png" alt="BatTray settings panel above the taskbar widget" width="366">
+</p>
+
 ## Status
 
 Early and experimental. Each supported device is verified on a single unit.
