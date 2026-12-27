@@ -3,6 +3,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
+    <ApplicationIcon>..\..\assets\logo.ico</ApplicationIcon>
     <UseWindowsForms>true</UseWindowsForms>
     <!-- Lets the project build on Linux/WSL (compile check only; it only runs on Windows). -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>

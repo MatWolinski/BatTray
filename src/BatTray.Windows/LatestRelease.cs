@@ -11,6 +11,9 @@ internal static class LatestRelease
 
     private const string DownloadUrl = "https://github.com/MatWolinski/BatTray/releases/download";
 
+    /// <summary>Tells the started program that the one it replaces is still closing.</summary>
+    public const string UpdatedArgument = "--updated";
+
     /// <summary>The newer version, or null when there is none or GitHub cannot be reached.</summary>
     public static async Task<string?> FindNewerAsync()
     {
@@ -41,7 +44,7 @@ internal static class LatestRelease
             await Task.Run(() => SelfUpdate.Install(zip, checksum, exe));
             try
             {
-                Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })!.Dispose();
+                Process.Start(new ProcessStartInfo(exe, UpdatedArgument) { UseShellExecute = false })!.Dispose();
             }
             catch (Exception)
             {
