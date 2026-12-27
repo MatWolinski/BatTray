@@ -55,7 +55,8 @@ the receiver is the only route to the mouse.
 
 ## Sennheiser Momentum 4 paired directly over Bluetooth
 
-Status: **Windows knows the battery; reading implemented, awaiting a check in the widget.**
+Status: **works.** The app reads the value Windows keeps for the paired headset; on real hardware it showed more
+than 80 % (2026-12-20). Charging state is not available.
 
 Paired straight to Windows (not through the Creative dongle), the headset has several Bluetooth device
 nodes: the device itself ("MOMENTUM 4"), two "Avrcp Transport" nodes, a Hands-Free node (class MEDIA) and
@@ -63,7 +64,8 @@ nodes: the device itself ("MOMENTUM 4"), two "Avrcp Transport" nodes, a Hands-Fr
 is **only on the Hands-Free AG node** (value 100 when probed); the other nodes, including the one named
 "MOMENTUM 4", have none. A reader that only looks at class Bluetooth therefore misses it, so the app reads
 every node under the BTHENUM and BTHLE enumerators and joins them by Bluetooth address, taking the name from the
-device node. Not yet verified: that the value matches the headset's real charge, and how it behaves when the
+device node. Not yet verified: that the value matches the headset's real charge (not compared with the vendor
+software), and how it behaves when the
 headset is off or when no call/Hands-Free connection is active.
 
 ## Creative BT-W6 dongle (Sennheiser Momentum 4), 041E:3132
