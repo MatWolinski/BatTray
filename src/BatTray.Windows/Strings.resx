@@ -14,7 +14,8 @@
   <data name="PanelLowBattery" xml:space="preserve"><value>Próg niskiej baterii</value></data>
   <data name="PanelRefresh" xml:space="preserve"><value>Odświeżanie</value></data>
   <data name="PanelAutostart" xml:space="preserve"><value>Uruchom z Windows</value></data>
-  <data name="PanelUpdate" xml:space="preserve"><value>Dostępna wersja {0}: pobierz</value></data>
+  <data name="PanelUpdate" xml:space="preserve"><value>Dostępna wersja {0}: zaktualizuj</value></data>
+  <data name="PanelUpdating" xml:space="preserve"><value>Pobieranie aktualizacji…</value></data>
   <data name="UnitSeconds" xml:space="preserve"><value>{0} s</value></data>
   <data name="UnitMinutes" xml:space="preserve"><value>{0} min</value></data>
   <data name="TooltipAllDisabled" xml:space="preserve"><value>Wszystkie urządzenia są wyłączone. Kliknij prawym przyciskiem, aby to zmienić.</value></data>

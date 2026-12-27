@@ -24,7 +24,7 @@ internal sealed class SettingsPanel : Form
 
     public SettingsPanel(BatTraySettings settings, IReadOnlyList<string> deviceNames, Func<string, string?> liveText,
         Action changed, Action refresh, Action exit,
-        string? newerVersion)
+        string? newerVersion, bool updating, Action update)
     {
         _settings = settings;
         _changed = changed;
@@ -142,16 +142,22 @@ internal sealed class SettingsPanel : Form
         });
         if (newerVersion is not null)
         {
-            var update = new LinkLabel
+            var link = new LinkLabel
             {
-                Text = string.Format(Strings.Get("PanelUpdate"), newerVersion),
+                Text = updating ? Strings.Get("PanelUpdating") : string.Format(Strings.Get("PanelUpdate"), newerVersion),
+                Enabled = !updating,
                 Size = new Size(S(ContentWidth), S(20)),
                 TextAlign = ContentAlignment.BottomRight,
                 LinkColor = SegmentOn,
                 Margin = new Padding(0),
             };
-            update.LinkClicked += (_, _) => { Close(); LatestRelease.OpenPage(); };
-            root.Controls.Add(update);
+            link.LinkClicked += (_, _) =>
+            {
+                link.Text = Strings.Get("PanelUpdating");
+                link.Enabled = false;
+                update();
+            };
+            root.Controls.Add(link);
         }
 
         root.PerformLayout();
