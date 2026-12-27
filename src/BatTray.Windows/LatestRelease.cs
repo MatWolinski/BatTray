@@ -6,7 +6,6 @@ namespace BatTray.Windows;
 /// <summary>Asks GitHub whether a newer release exists. It installs only when the user asks.</summary>
 internal static class LatestRelease
 {
-    private const string ApiUrl = "https://api.github.com/repos/MatWolinski/BatTray/releases/latest";
     private const string PageUrl = "https://github.com/MatWolinski/BatTray/releases/latest";
 
     private const string DownloadUrl = "https://github.com/MatWolinski/BatTray/releases/download";
@@ -20,8 +19,12 @@ internal static class LatestRelease
         try
         {
             using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("BatTray");   // GitHub rejects requests without one
-            return UpdateCheck.NewerVersion(await client.GetStringAsync(ApiUrl), Application.ProductVersion);
+            // Not the REST API: it allows 60 anonymous requests an hour per IP address, shared with everyone behind it.
+            // The web page redirects to the latest tag and has no such limit.
+            using var request = new HttpRequestMessage(HttpMethod.Head, PageUrl);
+            using var response = await client.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            return UpdateCheck.NewerVersion(response.RequestMessage!.RequestUri!, Application.ProductVersion);
         }
         catch (Exception)
         {
