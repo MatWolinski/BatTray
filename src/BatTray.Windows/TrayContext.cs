@@ -30,6 +30,7 @@ internal sealed class TrayContext : ApplicationContext
     /// <summary>Last known state of one device, so a brief dropout does not flash "unavailable".</summary>
     private DateTime _updateCheckedAt;
     private string? _newerVersion;
+    private bool _updating;
 
     private sealed class DeviceState(string name, DeviceKind kind)
     {
@@ -71,6 +72,21 @@ internal sealed class TrayContext : ApplicationContext
         _timer.Start();
         _ = CheckForUpdateAsync();
         _ = RefreshAsync();
+        SelfUpdate.CleanUp(Environment.ProcessPath!);
+    }
+
+    private async Task UpdateAsync()
+    {
+        if (_updating || _newerVersion is not { } version) return;
+        _updating = true;
+        if (await LatestRelease.InstallAsync(version))
+        {
+            ExitThread();
+            return;
+        }
+        _updating = false;
+        _panel?.Close();
+        LatestRelease.OpenPage();   // the manual way still works
     }
 
     /// <summary>At most once a day. A failed check keeps what an earlier one found.</summary>
@@ -95,7 +111,8 @@ internal sealed class TrayContext : ApplicationContext
     private void OpenPanel()
     {
         _panel = new SettingsPanel(_settings, PresentDeviceNames(), LiveText, ApplySettings,
-            refresh: () => _ = RefreshAsync(), exit: ExitThread, _newerVersion);
+            refresh: () => _ = RefreshAsync(), exit: ExitThread,
+            _newerVersion, _updating, update: () => _ = UpdateAsync());
         _panel.FormClosed += (_, _) => _panel = null;
         _panel.ShowNear(_widget.ScreenBounds);
     }
