@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using BatTray.Core;
 using BatTray.Core.Drivers;
 
@@ -15,6 +16,8 @@ internal sealed class TrayContext : ApplicationContext
     private readonly BatTraySettings _settings;
     private readonly System.Windows.Forms.Timer _timer;
     private readonly TaskbarWidget _widget;
+    // Device and wake events come in bursts, and devices need a moment to answer: read once, a little later.
+    private readonly System.Windows.Forms.Timer _soon = new() { Interval = 3000 };
     private SettingsPanel? _panel;
     private readonly TrayIcon _trayIcon = new();
     private Rectangle? _panelAnchor;       // where the tray icon was clicked; null = next to the widget
@@ -57,12 +60,30 @@ internal sealed class TrayContext : ApplicationContext
             await RefreshAsync();
         };
         _timer.Start();
+        _soon.Tick += async (_, _) =>
+        {
+            _soon.Stop();
+            await RefreshAsync();
+        };
+        _widget.DevicesChanged += RefreshSoon;
+        SystemEvents.PowerModeChanged += OnPowerModeChanged;
         _ = CheckForUpdateAsync();
         _ = RefreshAsync();
         SelfUpdate.CleanUp(Environment.ProcessPath!);
         if (Autostart.Repair())
             MessageBox.Show(string.Format(Strings.Get("AutostartRepaired"), Environment.ProcessPath), "BatTray",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void RefreshSoon()
+    {
+        _soon.Stop();
+        _soon.Start();
+    }
+
+    private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
+    {
+        if (e.Mode == PowerModes.Resume) RefreshSoon();
     }
 
     private async Task UpdateAsync()
@@ -309,6 +330,8 @@ internal sealed class TrayContext : ApplicationContext
     {
         if (disposing)
         {
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;   // a static event
+            _soon.Dispose();
             _timer.Dispose();
             _panel?.Dispose();
             _widget.Dispose();
