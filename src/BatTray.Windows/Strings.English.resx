@@ -14,6 +14,7 @@
   <data name="PanelLowBattery" xml:space="preserve"><value>Low battery threshold</value></data>
   <data name="PanelRefresh" xml:space="preserve"><value>Refresh interval</value></data>
   <data name="PanelAutostart" xml:space="preserve"><value>Start with Windows</value></data>
+  <data name="AutostartRepaired" xml:space="preserve"><value>Start with Windows pointed to a file that no longer exists. Fixed: BatTray will now start from {0}</value></data>
   <data name="PanelUpdate" xml:space="preserve"><value>Version {0} is available: update</value></data>
   <data name="PanelUpdating" xml:space="preserve"><value>Downloading the update…</value></data>
   <data name="UnitSeconds" xml:space="preserve"><value>{0} s</value></data>

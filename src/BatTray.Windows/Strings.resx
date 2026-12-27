@@ -14,6 +14,7 @@
   <data name="PanelLowBattery" xml:space="preserve"><value>Próg niskiej baterii</value></data>
   <data name="PanelRefresh" xml:space="preserve"><value>Odświeżanie</value></data>
   <data name="PanelAutostart" xml:space="preserve"><value>Uruchom z Windows</value></data>
+  <data name="AutostartRepaired" xml:space="preserve"><value>Autostart wskazywał plik, którego już nie ma. Poprawiono: BatTray będzie uruchamiany z {0}</value></data>
   <data name="PanelUpdate" xml:space="preserve"><value>Dostępna wersja {0}: zaktualizuj</value></data>
   <data name="PanelUpdating" xml:space="preserve"><value>Pobieranie aktualizacji…</value></data>
   <data name="UnitSeconds" xml:space="preserve"><value>{0} s</value></data>

@@ -73,6 +73,9 @@ internal sealed class TrayContext : ApplicationContext
         _ = CheckForUpdateAsync();
         _ = RefreshAsync();
         SelfUpdate.CleanUp(Environment.ProcessPath!);
+        if (Autostart.Repair())
+            MessageBox.Show(string.Format(Strings.Get("AutostartRepaired"), Environment.ProcessPath), "BatTray",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private async Task UpdateAsync()
