@@ -8,8 +8,9 @@ using BatTray.Core.Drivers.Hidpp;
 
 namespace BatTray.Windows;
 
-/// <summary>One device on the widget: its icon kind and charge (null = unavailable).</summary>
-internal sealed record WidgetItem(string Name, DeviceKind Kind, int? Percent, bool Charging);
+/// <summary>One device on the widget: its icon kind and charge (null = unavailable). An asleep one carries the
+/// reading from <c>SeenAt</c> (UTC).</summary>
+internal sealed record WidgetItem(string Name, DeviceKind Kind, int? Percent, bool Charging, bool Asleep, DateTime SeenAt);
 
 /// <summary>
 /// A small always-on-top overlay placed on the taskbar, just left of the notification area.
@@ -231,7 +232,7 @@ internal sealed class TaskbarWidget : Form
                     float x = columnX, y = row * rowHeight;
 
                     // The icon and the number take the status colour (green charging, red low, grey unavailable).
-                    Color accent = item.Percent is not int percent ? Color.Gray
+                    Color accent = item.Percent is not int percent || item.Asleep ? Color.Gray
                         : item.Charging ? Color.FromArgb(46, 204, 113)
                         : percent <= _lowBatteryPercent ? Color.FromArgb(255, 82, 82)
                         : fg;

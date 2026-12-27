@@ -22,7 +22,7 @@ internal sealed class SettingsPanel : Form
     private static readonly Color SegmentOn = Color.FromArgb(0, 120, 212);
     private bool _ready;
 
-    public SettingsPanel(BatTraySettings settings, IReadOnlyList<string> deviceNames, Func<string, string?> liveText,
+    public SettingsPanel(BatTraySettings settings, IReadOnlyList<string> deviceNames, Func<string, (string Text, bool Asleep)?> liveText,
         Action changed, Action refresh, Action exit,
         string? newerVersion, bool updating, Action update)
     {
@@ -88,12 +88,13 @@ internal sealed class SettingsPanel : Form
             box.FlatAppearance.MouseDownBackColor = _back;
             box.CheckedChanged += (_, _) => { _settings.Devices[device] = box.Checked; _changed(); };
 
+            var live = liveText(device);
             var value = new Label
             {
-                Text = liveText(device) ?? "",
+                Text = live?.Text ?? "",
                 Bounds = new Rectangle(contentWidth - valueWidth, row * rowHeight, valueWidth, rowHeight),
                 TextAlign = ContentAlignment.MiddleRight,
-                ForeColor = _fg,
+                ForeColor = live?.Asleep == true ? _muted : _fg,
             };
             devices.Controls.Add(box);
             devices.Controls.Add(value);
