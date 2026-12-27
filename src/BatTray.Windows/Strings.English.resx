@@ -29,4 +29,7 @@
   <data name="NotifyLowBattery" xml:space="preserve"><value>{0}: battery low ({1}%)</value></data>
   <data name="TooltipAsleep" xml:space="preserve"><value>{0}: not connected, last {1}% at {2}</value></data>
   <data name="PanelRename" xml:space="preserve"><value>Rename</value></data>
+  <data name="PanelSave" xml:space="preserve"><value>Save</value></data>
+  <data name="PanelCancel" xml:space="preserve"><value>Cancel</value></data>
+  <data name="PanelResetName" xml:space="preserve"><value>Restore the original name</value></data>
 </root>
