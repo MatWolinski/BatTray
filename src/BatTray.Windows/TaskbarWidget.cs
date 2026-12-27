@@ -40,6 +40,16 @@ internal sealed class TaskbarWidget : Form
     /// <summary>Raised on a right click; the owner decides what to open.</summary>
     public event Action? SettingsRequested;
 
+    /// <summary>Raised when Windows reports that a device was added or removed, often several times in a row.</summary>
+    public event Action? DevicesChanged;
+
+    protected override void WndProc(ref Message m)
+    {
+        const int WM_DEVICECHANGE = 0x0219, DBT_DEVNODES_CHANGED = 0x0007;   // broadcast to every top-level window
+        if (m.Msg == WM_DEVICECHANGE && m.WParam == DBT_DEVNODES_CHANGED) DevicesChanged?.Invoke();
+        base.WndProc(ref m);
+    }
+
     public TaskbarWidget()
     {
         FormBorderStyle = FormBorderStyle.None;
