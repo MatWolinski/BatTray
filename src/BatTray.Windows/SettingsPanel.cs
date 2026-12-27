@@ -126,7 +126,13 @@ internal sealed class SettingsPanel : Form
 
         // Actions
         var actions = new Panel { Size = new Size(S(ContentWidth), S(32)), Margin = new Padding(0), BackColor = _back };
-        var refreshButton = ActionButton(Strings.Get("MenuRefresh"), () => { Close(); refresh(); });
+        Button refreshButton = null!;
+        refreshButton = ActionButton(Strings.Get("MenuRefresh"), () =>
+        {
+            refreshButton.Text = Strings.Get("PanelRefreshing");
+            refreshButton.Enabled = false;
+            refresh();
+        });
         var exitButton = ActionButton(Strings.Get("MenuExit"), () => { Close(); exit(); });
         SplitEvenly(actions, new Control[] { refreshButton, exitButton });
         root.Controls.Add(actions);

@@ -25,7 +25,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly Dictionary<string, DeviceKind> _kinds = new();            // icon kind per device name
     private LogitechConnection? _logitech;
     private string? _logitechDisabledName;   // the HID++ device is switched off in settings: do not open or poll it
-    private bool _refreshing;
+    private Task _refresh = Task.CompletedTask;
 
     /// <summary>Last known state of one device, so a brief dropout does not flash "unavailable".</summary>
     private DateTime _updateCheckedAt;
@@ -89,10 +89,10 @@ internal sealed class TrayContext : ApplicationContext
         LatestRelease.OpenPage();   // the manual way still works
     }
 
-    /// <summary>At most once a day. A failed check keeps what an earlier one found.</summary>
-    private async Task CheckForUpdateAsync()
+    /// <summary>At most once a day unless the user asked. A failed check keeps what an earlier one found.</summary>
+    private async Task CheckForUpdateAsync(bool asked = false)
     {
-        if (DateTime.UtcNow - _updateCheckedAt < TimeSpan.FromDays(1)) return;
+        if (!asked && DateTime.UtcNow - _updateCheckedAt < TimeSpan.FromDays(1)) return;
         _updateCheckedAt = DateTime.UtcNow;
         _newerVersion = await LatestRelease.FindNewerAsync() ?? _newerVersion;
     }
@@ -111,7 +111,7 @@ internal sealed class TrayContext : ApplicationContext
     private void OpenPanel()
     {
         _panel = new SettingsPanel(_settings, PresentDeviceNames(), LiveText, ApplySettings,
-            refresh: () => _ = RefreshAsync(), exit: ExitThread,
+            refresh: () => _ = RefreshFromPanelAsync(), exit: ExitThread,
             _newerVersion, _updating, update: () => _ = UpdateAsync());
         _panel.FormClosed += (_, _) => _panel = null;
         _panel.ShowNear(_widget.ScreenBounds);
@@ -157,40 +157,46 @@ internal sealed class TrayContext : ApplicationContext
         }
     }
 
-    private async Task RefreshAsync()
+    /// <summary>Reads all devices. While a read is running, callers get that same read to wait for.</summary>
+    private Task RefreshAsync() => _refresh.IsCompleted ? _refresh = ReadDevicesAsync() : _refresh;
+
+    /// <summary>The panel's button: keep the panel open, then rebuild it with the new readings
+    /// and any newer version.</summary>
+    private async Task RefreshFromPanelAsync()
     {
-        if (_refreshing) return;
-        _refreshing = true;
-        try
-        {
-            var readings = new Dictionary<string, (DeviceKind Kind, DeviceStatus? Status)>();
-            await ReadLogitechAsync(readings);
-            await ReadBluetoothAsync(readings);
+        var panel = _panel;
+        // A read often takes a few milliseconds; the delay keeps the indicator visible.
+        await Task.WhenAll(RefreshAsync(), CheckForUpdateAsync(asked: true), Task.Delay(600));
+        if (panel is null || panel != _panel || panel.IsDisposed) return;   // closed in the meantime
+        panel.Close();
+        OpenPanel();
+    }
 
-            foreach (var (name, reading) in readings)
+    private async Task ReadDevicesAsync()
+    {
+        var readings = new Dictionary<string, (DeviceKind Kind, DeviceStatus? Status)>();
+        await ReadLogitechAsync(readings);
+        await ReadBluetoothAsync(readings);
+
+        foreach (var (name, reading) in readings)
+        {
+            var state = _devices.FirstOrDefault(d => d.Name == name);
+            if (state is null)
             {
-                var state = _devices.FirstOrDefault(d => d.Name == name);
-                if (state is null)
-                {
-                    state = new DeviceState(name, reading.Kind);
-                    _devices.Add(state);
-                    if (_settings.Devices.TryAdd(name, true)) _store.Save(_settings);
-                }
-                if (state.Kind == DeviceKind.Unknown) state.Kind = reading.Kind;   // the icon can be learned later
-                state.Record(reading.Status);
+                state = new DeviceState(name, reading.Kind);
+                _devices.Add(state);
+                if (_settings.Devices.TryAdd(name, true)) _store.Save(_settings);
             }
-
-            // A device seen earlier that gave no reading this time counts as a miss. The HID++ device the user
-            // switched off is not polled at all, so its silence says nothing: keep its last state.
-            foreach (var missing in _devices.Where(d => !readings.ContainsKey(d.Name) && d.Name != _logitechDisabledName))
-                missing.Record(null);
-
-            Render();
+            if (state.Kind == DeviceKind.Unknown) state.Kind = reading.Kind;   // the icon can be learned later
+            state.Record(reading.Status);
         }
-        finally
-        {
-            _refreshing = false;
-        }
+
+        // A device seen earlier that gave no reading this time counts as a miss. The HID++ device the user
+        // switched off is not polled at all, so its silence says nothing: keep its last state.
+        foreach (var missing in _devices.Where(d => !readings.ContainsKey(d.Name) && d.Name != _logitechDisabledName))
+            missing.Record(null);
+
+        Render();
     }
 
     private async Task ReadLogitechAsync(Dictionary<string, (DeviceKind, DeviceStatus?)> readings)
