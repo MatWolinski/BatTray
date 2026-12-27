@@ -32,18 +32,20 @@ working after it has been checked on real hardware.
 
 ## Install
 
-Download `BatTray-<version>-win-x64.zip` from the
-[latest release](https://github.com/MatWolinski/BatTray/releases/latest), unzip it into a folder where it can
-stay (the "start with Windows" option remembers that location) and run `BatTray.Windows.exe`. No .NET
-installation is needed.
+Download `BatTray-<version>-setup.exe` from the
+[latest release](https://github.com/MatWolinski/BatTray/releases/latest) and run it. It installs for the current
+user only (no administrator rights) into `%LOCALAPPDATA%\Programs\BatTray`. No .NET installation is needed.
+
+Without installing: download `BatTray-<version>-win-x64.zip`, unzip it into a folder where it can stay and run
+`BatTray.Windows.exe`.
 
 On first run BatTray adds itself to the Start menu, so you can find it by searching for "BatTray". Starting it
 while it is already running opens the settings panel.
 
 The binary is not signed. Windows SmartScreen may warn about it, and Smart App Control, if turned on, blocks it.
 
-To avoid the SmartScreen warning, unblock the zip **before** unzipping it: right-click it, choose
-**Properties**, tick **Unblock** and press **OK**. Do this only for a zip downloaded from the release page above.
+To avoid the SmartScreen warning, unblock the download **before** running or unzipping it: right-click it, choose
+**Properties**, tick **Unblock** and press **OK**. Do this only for a file downloaded from the release page above.
 This does not help with Smart App Control.
 
 ## Settings
@@ -69,12 +71,16 @@ Settings are stored in `%APPDATA%\BatTray\settings.json`.
 - Devices are read at the set interval, and also a few seconds after the computer wakes up or a device is plugged
   in or removed.
 - When no device is shown, the widget turns into a small dinosaur, so the panel is always reachable.
-- If you move the program's folder, run BatTray once from the new place: it notices that "start with Windows"
-  points to a missing file, fixes the path and tells you.
+- If "start with Windows" points to a missing file or an older version, running BatTray (for example after
+  moving its folder or unzipping a newer one) fixes the path and tells you. The Start menu entry follows the same
+  rule.
 
 ## Uninstall
 
-BatTray has no installer, so remove it by hand:
+If you used the installer, remove BatTray in Windows **Settings > Apps > Installed apps**. Your settings in
+`%APPDATA%\BatTray` are kept; delete that folder if you do not want them.
+
+If you unzipped it, remove it by hand:
 
 1. Open the panel, untick **Start with Windows** and press **Exit**.
 2. Delete the program's folder.

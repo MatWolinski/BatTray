@@ -33,4 +33,11 @@ jobs:
           zip="BatTray-${GITHUB_REF_NAME}-win-x64.zip"
           (cd publish && 7z a "../$zip" .)
           sha256sum "$zip" > "$zip.sha256"
-          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" --title "$GITHUB_REF_NAME" --generate-notes
+          choco install innosetup -y --no-progress
+          # Without this, Git Bash rewrites the /D options into paths.
+          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" \
+            /DVersion="${GITHUB_REF_NAME#v}" /DSourceDir="$(cygpath -w "$PWD/publish")" 'installer\BatTray.iss'
+          setup="BatTray-${GITHUB_REF_NAME}-setup.exe"
+          mv "installer/Output/$setup" .
+          sha256sum "$setup" > "$setup.sha256"
+          gh release create "$GITHUB_REF_NAME" "$zip" "$zip.sha256" "$setup" "$setup.sha256" --title "$GITHUB_REF_NAME" --generate-notes
