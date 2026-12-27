@@ -51,6 +51,7 @@ This does not help with Smart App Control.
 Right-click the widget to open the panel. There you can:
 
 - switch devices on or off,
+- rename a device with the pencil next to it (an empty name brings back the original),
 - set the low-battery threshold and the refresh interval,
 - start BatTray with Windows,
 - add a tray icon (optional; the way into the settings when the taskbar is vertical and the widget is hidden),
