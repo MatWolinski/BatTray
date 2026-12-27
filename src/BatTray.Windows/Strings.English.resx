@@ -32,4 +32,6 @@
   <data name="PanelSave" xml:space="preserve"><value>Save</value></data>
   <data name="PanelCancel" xml:space="preserve"><value>Cancel</value></data>
   <data name="PanelResetName" xml:space="preserve"><value>Restore the original name</value></data>
+  <data name="PanelMoveUp" xml:space="preserve"><value>Move up</value></data>
+  <data name="PanelMoveDown" xml:space="preserve"><value>Move down</value></data>
 </root>

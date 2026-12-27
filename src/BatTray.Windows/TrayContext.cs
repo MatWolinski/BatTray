@@ -310,8 +310,9 @@ internal sealed class TrayContext : ApplicationContext
     private void Render()
     {
         var present = _devices.Where(d => d.Last is not null).ToList();
-        var items = present
-            .Where(d => IsEnabled(d.Name))
+        var items = _settings.Sorted(present.Select(d => d.Name))
+            .Where(IsEnabled)
+            .Select(name => present.First(d => d.Name == name))
             .Select(d => new WidgetItem(_settings.DisplayName(d.Name), d.Kind, d.Last?.Percent,
                 !d.IsAsleep && (d.Last?.IsCharging ?? false), d.IsAsleep, d.SeenAt))
             .ToList();

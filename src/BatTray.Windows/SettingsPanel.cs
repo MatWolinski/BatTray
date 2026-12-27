@@ -64,7 +64,7 @@ internal sealed class SettingsPanel : Form
             root.Controls.Add(new Label { Text = Strings.Get("PanelNoDevices"), AutoSize = true, ForeColor = _muted,
                 Margin = new Padding(0, 2, 0, S(10)) });
         int rowHeight = S(26), contentWidth = S(ContentWidth);
-        var names = deviceNames.OrderBy(_settings.DisplayName, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var names = _settings.Sorted(deviceNames);
         var devices = new Panel
         {
             Size = new Size(contentWidth, rowHeight * names.Count),
@@ -72,6 +72,14 @@ internal sealed class SettingsPanel : Form
             BackColor = _back,
         };
         var tips = new ToolTip();
+        var rows = new List<DeviceRow>();   // in the order shown
+        void MoveRow(DeviceRow row, string device, int step)
+        {
+            _settings.Move(names, device, step);
+            var order = _settings.Sorted(names);
+            foreach (var other in rows) other.Top = order.IndexOf((string)other.Tag!) * rowHeight;
+            _changed();
+        }
         Disposed += (_, _) => tips.Dispose();
         for (int i = 0; i < names.Count; i++)
         {
@@ -84,7 +92,10 @@ internal sealed class SettingsPanel : Form
                 rename: name => { _settings.Rename(device, name); _changed(); })
             {
                 Location = new Point(0, i * rowHeight),
+                Tag = device,
             };
+            row.MoveRequested += step => MoveRow(row, device, step);
+            rows.Add(row);
             FormClosing += (_, _) => row.Commit();
             devices.Controls.Add(row);
         }
