@@ -89,10 +89,10 @@ internal sealed class TrayContext : ApplicationContext
         LatestRelease.OpenPage();   // the manual way still works
     }
 
-    /// <summary>At most once a day. A failed check keeps what an earlier one found.</summary>
-    private async Task CheckForUpdateAsync()
+    /// <summary>At most once a day unless the user asked. A failed check keeps what an earlier one found.</summary>
+    private async Task CheckForUpdateAsync(bool asked = false)
     {
-        if (DateTime.UtcNow - _updateCheckedAt < TimeSpan.FromDays(1)) return;
+        if (!asked && DateTime.UtcNow - _updateCheckedAt < TimeSpan.FromDays(1)) return;
         _updateCheckedAt = DateTime.UtcNow;
         _newerVersion = await LatestRelease.FindNewerAsync() ?? _newerVersion;
     }
@@ -160,12 +160,13 @@ internal sealed class TrayContext : ApplicationContext
     /// <summary>Reads all devices. While a read is running, callers get that same read to wait for.</summary>
     private Task RefreshAsync() => _refresh.IsCompleted ? _refresh = ReadDevicesAsync() : _refresh;
 
-    /// <summary>The panel's button: keep the panel open, then rebuild it with the new readings.</summary>
+    /// <summary>The panel's button: keep the panel open, then rebuild it with the new readings
+    /// and any newer version.</summary>
     private async Task RefreshFromPanelAsync()
     {
         var panel = _panel;
         // A read often takes a few milliseconds; the delay keeps the indicator visible.
-        await Task.WhenAll(RefreshAsync(), Task.Delay(600));
+        await Task.WhenAll(RefreshAsync(), CheckForUpdateAsync(asked: true), Task.Delay(600));
         if (panel is null || panel != _panel || panel.IsDisposed) return;   // closed in the meantime
         panel.Close();
         OpenPanel();
