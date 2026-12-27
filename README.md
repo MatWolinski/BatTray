@@ -20,10 +20,20 @@ Early and experimental. Each supported device is verified on a single unit.
 |---|---|---|
 | Logitech G502 X PLUS | Lightspeed receiver or USB cable (HID++ 2.0, UnifiedBattery) | Works. Battery level and charging state read on real hardware |
 | Aula F75 Max keyboard | Bluetooth LE | Works: shown in the widget from the battery value Windows keeps for it. Not compared with the keyboard's own indicator; charging state is not available. No battery over its 2.4 GHz dongle |
-| Sennheiser Momentum 4 (Creative BT-W6 dongle) | USB dongle | Enumerated only; no battery source found yet |
+| Sennheiser Momentum 4 headphones | Bluetooth, paired directly with Windows | Works: shown in the widget from the battery value Windows keeps for it. Not compared with vendor software; charging state is not available |
+| Sennheiser Momentum 4 headphones | Creative BT-W6 USB dongle | Not supported: no battery value found over the dongle |
 
 Probe results and protocol notes are in [`docs/devices.md`](docs/devices.md). A device is only listed as
 working after it has been checked on real hardware.
+
+## Install
+
+Download `BatTray-<version>-win-x64.zip` from the
+[latest release](https://github.com/MatWolinski/BatTray/releases/latest), unzip it into a folder where it can
+stay (the "start with Windows" option remembers that location) and run `BatTray.Windows.exe`. No .NET
+installation is needed.
+
+The binary is not signed. Windows SmartScreen may warn about it, and Smart App Control, if turned on, blocks it.
 
 ## Settings
 
