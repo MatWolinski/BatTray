@@ -14,6 +14,7 @@
   <data name="PanelLowBattery" xml:space="preserve"><value>Low battery threshold</value></data>
   <data name="PanelRefresh" xml:space="preserve"><value>Refresh interval</value></data>
   <data name="PanelAutostart" xml:space="preserve"><value>Start with Windows</value></data>
+  <data name="PanelUpdate" xml:space="preserve"><value>Version {0} is available: download</value></data>
   <data name="UnitSeconds" xml:space="preserve"><value>{0} s</value></data>
   <data name="UnitMinutes" xml:space="preserve"><value>{0} min</value></data>
   <data name="TooltipAllDisabled" xml:space="preserve"><value>All devices are turned off. Right-click to change that.</value></data>

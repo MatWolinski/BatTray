@@ -23,7 +23,8 @@ internal sealed class SettingsPanel : Form
     private bool _ready;
 
     public SettingsPanel(BatTraySettings settings, IReadOnlyList<string> deviceNames, Func<string, string?> liveText,
-        Action changed, Action refresh, Action exit)
+        Action changed, Action refresh, Action exit,
+        string? newerVersion)
     {
         _settings = settings;
         _changed = changed;
@@ -129,6 +130,29 @@ internal sealed class SettingsPanel : Form
         var exitButton = ActionButton(Strings.Get("MenuExit"), () => { Close(); exit(); });
         SplitEvenly(actions, new Control[] { refreshButton, exitButton });
         root.Controls.Add(actions);
+
+        // The release workflow stamps the version from the tag; a local build shows the default from Directory.Build.props.
+        root.Controls.Add(new Label
+        {
+            Text = $"BatTray {Application.ProductVersion}",
+            Size = new Size(S(ContentWidth), S(18)),
+            TextAlign = ContentAlignment.BottomRight,
+            ForeColor = _muted,
+            Margin = new Padding(0),
+        });
+        if (newerVersion is not null)
+        {
+            var update = new LinkLabel
+            {
+                Text = string.Format(Strings.Get("PanelUpdate"), newerVersion),
+                Size = new Size(S(ContentWidth), S(20)),
+                TextAlign = ContentAlignment.BottomRight,
+                LinkColor = SegmentOn,
+                Margin = new Padding(0),
+            };
+            update.LinkClicked += (_, _) => { Close(); LatestRelease.OpenPage(); };
+            root.Controls.Add(update);
+        }
 
         root.PerformLayout();
         ClientSize = root.PreferredSize + new Size(2, 2);

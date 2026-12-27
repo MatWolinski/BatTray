@@ -35,6 +35,10 @@ installation is needed.
 
 The binary is not signed. Windows SmartScreen may warn about it, and Smart App Control, if turned on, blocks it.
 
+To avoid the SmartScreen warning, unblock the zip **before** unzipping it: right-click it, choose
+**Properties**, tick **Unblock** and press **OK**. Do this only for a zip downloaded from the release page above.
+This does not help with Smart App Control.
+
 ## Settings
 
 Right-click the widget. The panel lets you switch devices on or off, set the low-battery threshold,
@@ -63,6 +67,9 @@ need to turn it off or sign the binaries.
 BatTray only reads from devices. It sends read-only HID++ queries and never writes settings, firmware
 or flash. Any future write (DPI, lighting, profiles) will be an explicit action in the UI, never a
 background side effect.
+
+Once a day BatTray asks GitHub whether a newer release exists and, if so, shows a download link in the settings
+panel. Nothing about you or your devices is sent, and nothing is installed by itself.
 
 ## Repository layout
 

@@ -28,6 +28,9 @@ internal sealed class TrayContext : ApplicationContext
     private bool _refreshing;
 
     /// <summary>Last known state of one device, so a brief dropout does not flash "unavailable".</summary>
+    private DateTime _updateCheckedAt;
+    private string? _newerVersion;
+
     private sealed class DeviceState(string name, DeviceKind kind)
     {
         public string Name { get; } = name;
@@ -60,9 +63,22 @@ internal sealed class TrayContext : ApplicationContext
         _widget.SetLowBatteryPercent(_settings.LowBatteryPercent);   // the widget appears after the first read
 
         _timer = new System.Windows.Forms.Timer { Interval = _settings.PollSeconds * 1000 };
-        _timer.Tick += async (_, _) => await RefreshAsync();
+        _timer.Tick += async (_, _) =>
+        {
+            _ = CheckForUpdateAsync();
+            await RefreshAsync();
+        };
         _timer.Start();
+        _ = CheckForUpdateAsync();
         _ = RefreshAsync();
+    }
+
+    /// <summary>At most once a day. A failed check keeps what an earlier one found.</summary>
+    private async Task CheckForUpdateAsync()
+    {
+        if (DateTime.UtcNow - _updateCheckedAt < TimeSpan.FromDays(1)) return;
+        _updateCheckedAt = DateTime.UtcNow;
+        _newerVersion = await LatestRelease.FindNewerAsync() ?? _newerVersion;
     }
 
     private void TogglePanel()
@@ -79,7 +95,7 @@ internal sealed class TrayContext : ApplicationContext
     private void OpenPanel()
     {
         _panel = new SettingsPanel(_settings, PresentDeviceNames(), LiveText, ApplySettings,
-            refresh: () => _ = RefreshAsync(), exit: ExitThread);
+            refresh: () => _ = RefreshAsync(), exit: ExitThread, _newerVersion);
         _panel.FormClosed += (_, _) => _panel = null;
         _panel.ShowNear(_widget.ScreenBounds);
     }
