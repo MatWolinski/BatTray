@@ -73,13 +73,14 @@ internal sealed class TrayContext : ApplicationContext
         _ = RefreshAsync();
         SelfUpdate.CleanUp(Environment.ProcessPath!);
         StartMenuShortcut.Ensure();
+        InstalledCopy.UpdateVersion();
         var ui = SynchronizationContext.Current!;   // installed when the widget was created
         _showSettingsWait = ThreadPool.RegisterWaitForSingleObject(showSettings, (_, _) => ui.Post(_ =>
         {
             if (_panel is not { IsDisposed: false }) TogglePanel(null);
         }, null), null, Timeout.Infinite, executeOnlyOnce: false);
-        if (Autostart.Repair())
-            MessageBox.Show(string.Format(Strings.Get("AutostartRepaired"), Environment.ProcessPath), "BatTray",
+        if (Autostart.Repair() is { } repaired)
+            MessageBox.Show(string.Format(Strings.Get(repaired), Environment.ProcessPath), "BatTray",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
