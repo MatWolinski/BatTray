@@ -123,6 +123,11 @@ Not yet verified: that 90 matches the keyboard's own battery indicator, how ofte
 value, what the property does while the keyboard is asleep or disconnected, and whether charging is
 reported anywhere (assume unknown). A paired Logitech MX Master 2S showed no value for the same property.
 
+Windows keeps that value after the keyboard disconnects (88 % seen with the keyboard away, 2026-12-27). The
+property `{83DA6326-97A6-4088-9453-A1923F573B29} 15` on the device node was `False` then, so the app hides a
+device whose node says it is not connected. Its value while connected has not been probed, and nothing was
+probed for the headset.
+
 Over Bluetooth the keyboard shows up as HID interfaces with an **empty product name** (so it cannot be matched
 by name): keyboard (`0001:0006`, twice), mouse, system control and consumer control, no vendor interfaces.
 `probe_hidpp.py --paths` shows that every interface path has the shape

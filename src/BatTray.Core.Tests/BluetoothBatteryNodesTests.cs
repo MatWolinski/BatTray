@@ -56,4 +56,21 @@ public class BluetoothBatteryNodesTests
     [Fact]
     public void Aggregate_IgnoresImpossibleBatteryValues() =>
         Assert.Empty(BluetoothBatteryNodes.Aggregate(new[] { new BluetoothNode(LeDevice, "X", 200) }));
+
+    [Fact]
+    public void Aggregate_SkipsADisconnectedDevice_ThoughWindowsKeepsItsBattery() =>
+        Assert.Empty(BluetoothBatteryNodes.Aggregate(new[] { new BluetoothNode(LeDevice, "AULA F75Max-3", 88, false) }));
+
+    [Fact]
+    public void Aggregate_DeviceNodeDecidesWhetherAHeadsetIsConnected()
+    {
+        BluetoothNode[] Headset(bool connected) => new[]
+        {
+            new BluetoothNode(ClassicDevice, "MOMENTUM 4", null, connected),
+            new BluetoothNode(HandsFree, "MOMENTUM 4 Hands-Free AG", 100),
+        };
+
+        Assert.Single(BluetoothBatteryNodes.Aggregate(Headset(true)));
+        Assert.Empty(BluetoothBatteryNodes.Aggregate(Headset(false)));
+    }
 }
