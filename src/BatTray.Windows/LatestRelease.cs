@@ -56,5 +56,9 @@ internal static class LatestRelease
         }
     }
 
-    public static void OpenPage() => Process.Start(new ProcessStartInfo(PageUrl) { UseShellExecute = true });
+    public static void OpenPage() => Open(PageUrl);
+
+    public static void OpenProjectPage() => Open("https://github.com/MatWolinski/BatTray");
+
+    private static void Open(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
 }
