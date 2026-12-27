@@ -17,12 +17,13 @@ internal static class BluetoothBattery
 {
     private static readonly string[] Enumerators = { "BTHENUM", "BTHLE" };
     private static readonly DevPropKey Battery = new(new Guid("104ea319-6ee2-4701-bd47-8ddbf425bbe5"), 2);
+    private static readonly DevPropKey Connected = new(new Guid("83da6326-97a6-4088-9453-a1923f573b29"), 15);
     private static readonly DevPropKey FriendlyName = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 14);
     private static readonly DevPropKey DeviceDesc = new(new Guid("a45c254e-df1c-4efd-8020-67d146a850e0"), 2);
 
     private const uint DigcfPresent = 0x2, DigcfAllClasses = 0x4;
 
-    /// <summary>One reading per present Bluetooth device that has a battery value. Never throws.</summary>
+    /// <summary>One reading per connected Bluetooth device that has a battery value. Never throws.</summary>
     public static IReadOnlyList<BluetoothBatteryReading> ReadAll()
     {
         try
@@ -53,7 +54,9 @@ internal static class BluetoothBattery
                 if (!SetupDiGetDeviceInstanceIdW(set, ref info, id, (uint)id.Capacity, out _)) continue;
 
                 string? name = ReadString(set, ref info, FriendlyName) ?? ReadString(set, ref info, DeviceDesc);
-                nodes.Add(new BluetoothNode(id.ToString(), name, ReadByte(set, ref info, Battery)));
+                int? connected = ReadByte(set, ref info, Connected);   // a DEVPROP boolean: 0 is false
+                nodes.Add(new BluetoothNode(id.ToString(), name, ReadByte(set, ref info, Battery),
+                    connected is null ? null : connected != 0));
             }
         }
         finally

@@ -3,7 +3,8 @@ using System.Text.RegularExpressions;
 namespace BatTray.Core;
 
 /// <summary>One Windows device node under a Bluetooth enumerator, with the battery value it carries (if any).</summary>
-public sealed record BluetoothNode(string InstanceId, string? Name, int? Battery);
+/// <param name="Connected">Null when Windows says nothing about the node's connection.</param>
+public sealed record BluetoothNode(string InstanceId, string? Name, int? Battery, bool? Connected = null);
 
 /// <param name="Address">12 hex digits. Personal data: used only to match the device in memory.</param>
 public sealed record BluetoothBatteryReading(string Name, int Percent, string Address);
@@ -43,6 +44,9 @@ public static class BluetoothBatteryNodes
 
             var deviceNode = group.Select(x => x.Node)
                 .FirstOrDefault(n => DeviceNode.IsMatch(n.InstanceId) && !string.IsNullOrWhiteSpace(n.Name));
+            // Windows keeps the last battery value of a paired device after it disconnects.
+            if (deviceNode?.Connected == false) continue;
+
             string? name = (deviceNode ?? withBattery).Name;
             if (string.IsNullOrWhiteSpace(name)) continue;
 
