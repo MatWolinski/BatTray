@@ -12,6 +12,10 @@ The widget sits on the taskbar, just left of the notification area: a device ico
 percentage. It turns green while charging and red when the battery is low. Right-click it to open the
 settings panel.
 
+<p align="center">
+  <img src="assets/screenshot.png" alt="BatTray settings panel above the taskbar widget" width="366">
+</p>
+
 ## Status
 
 Early and experimental. Each supported device is verified on a single unit.
@@ -44,19 +48,36 @@ This does not help with Smart App Control.
 
 ## Settings
 
-Right-click the widget. The panel lets you switch devices on or off, set the low-battery threshold,
-set the refresh interval, start BatTray with Windows and add an optional tray icon (the way into the
-settings when the taskbar is vertical and the widget is hidden).
-When a device drops to the low-battery threshold, Windows shows one notification; it repeats only after the
-device has been charged.
-A device that stops answering (asleep or switched off) stays in grey with its last reading for up to 12 hours;
-the tooltip says when that was.
-Devices are also read a few seconds after the computer wakes up or a device is plugged in or removed. Settings are stored in
-`%APPDATA%\BatTray\settings.json`. When no device is shown, the widget turns into a small dinosaur so
-the panel is always reachable.
+Right-click the widget to open the panel. There you can:
 
-If you move the program's folder, run BatTray once from the new place: it notices that "start with Windows"
-points to a missing file, fixes the path and tells you.
+- switch devices on or off,
+- set the low-battery threshold and the refresh interval,
+- start BatTray with Windows,
+- add a tray icon (optional; the way into the settings when the taskbar is vertical and the widget is hidden),
+- change the language (Polish or English).
+
+Settings are stored in `%APPDATA%\BatTray\settings.json`.
+
+## Behavior
+
+- When a device drops to the low-battery threshold, Windows shows one notification. It repeats only after the
+  device has been charged.
+- A device that stops answering (asleep or switched off) stays in grey with its last reading for up to 12 hours.
+  The tooltip says when that was.
+- Devices are read at the set interval, and also a few seconds after the computer wakes up or a device is plugged
+  in or removed.
+- When no device is shown, the widget turns into a small dinosaur, so the panel is always reachable.
+- If you move the program's folder, run BatTray once from the new place: it notices that "start with Windows"
+  points to a missing file, fixes the path and tells you.
+
+## Uninstall
+
+BatTray has no installer, so remove it by hand:
+
+1. Open the panel, untick **Start with Windows** and press **Exit**.
+2. Delete the program's folder.
+3. Delete `BatTray.lnk` from `%APPDATA%\Microsoft\Windows\Start Menu\Programs`.
+4. To remove the settings too, delete `%APPDATA%\BatTray`.
 
 ## Building
 
