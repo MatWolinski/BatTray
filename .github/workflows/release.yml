@@ -11,7 +11,12 @@ jobs:
   release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      # Not actions/checkout: this repository uses SHA-256 object names, which it cannot fetch.
+      - name: Clone
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh repo clone "$GITHUB_REPOSITORY" . -- --depth 1 --branch "$GITHUB_REF_NAME"
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
