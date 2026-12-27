@@ -2,6 +2,7 @@
   <PropertyGroup>
     <!-- The repo uses a git object format the bundled SourceLink task cannot read; we do not need SourceLink. -->
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+    <Version>0.0.0-dev</Version>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>

@@ -64,6 +64,9 @@ BatTray only reads from devices. It sends read-only HID++ queries and never writ
 or flash. Any future write (DPI, lighting, profiles) will be an explicit action in the UI, never a
 background side effect.
 
+Once a day BatTray asks GitHub whether a newer release exists and, if so, shows a download link in the settings
+panel. Nothing about you or your devices is sent, and nothing is installed by itself.
+
 ## Repository layout
 
 - `src/BatTray.Core` - device drivers, battery logic and settings. No UI, no Windows-only types.
