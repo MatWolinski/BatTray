@@ -45,7 +45,9 @@ Right-click the widget. The panel lets you switch devices on or off, set the low
 set the refresh interval, start BatTray with Windows and add an optional tray icon (the way into the
 settings when the taskbar is vertical and the widget is hidden).
 When a device drops to the low-battery threshold, Windows shows one notification; it repeats only after the
-device has been charged. Settings are stored in
+device has been charged.
+A device that stops answering (asleep or switched off) stays in grey with its last reading for up to 12 hours;
+the tooltip says when that was. Settings are stored in
 `%APPDATA%\BatTray\settings.json`. When no device is shown, the widget turns into a small dinosaur so
 the panel is always reachable.
 

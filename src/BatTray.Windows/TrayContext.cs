@@ -10,8 +10,6 @@ namespace BatTray.Windows;
 /// </summary>
 internal sealed class TrayContext : ApplicationContext
 {
-    private const int MaxFailuresBeforeUnavailable = 3;
-
     private readonly SettingsStore _store = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BatTray", "settings.json"));
     private readonly BatTraySettings _settings;
@@ -24,37 +22,16 @@ internal sealed class TrayContext : ApplicationContext
     private readonly LowBatteryAlert _lowBattery = new();
 
     private readonly List<DeviceState> _devices = new();                       // seen this session, first seen first
-    // A device is present while it has a reading (Last); it is dropped after a few misses. The on/off choice per
-    // name lives in settings, so a device that comes back keeps it.
+    // A device is shown while it has a reading (Last), including when asleep. The on/off choice per name lives in
+    // settings, so a device that comes back keeps it.
     private readonly Dictionary<string, DeviceKind> _kinds = new();            // icon kind per device name
     private LogitechConnection? _logitech;
     private string? _logitechDisabledName;   // the HID++ device is switched off in settings: do not open or poll it
     private Task _refresh = Task.CompletedTask;
 
-    /// <summary>Last known state of one device, so a brief dropout does not flash "unavailable".</summary>
     private DateTime _updateCheckedAt;
     private string? _newerVersion;
     private bool _updating;
-
-    private sealed class DeviceState(string name, DeviceKind kind)
-    {
-        public string Name { get; } = name;
-        public DeviceKind Kind { get; set; } = kind;
-        public DeviceStatus? Last { get; set; }
-        public int Failures { get; set; }
-
-        public void Record(DeviceStatus? status)
-        {
-            if (status is not null)
-            {
-                (Last, Failures) = (status, 0);
-            }
-            else if (++Failures >= MaxFailuresBeforeUnavailable)
-            {
-                Last = null;
-            }
-        }
-    }
 
     private sealed record LogitechConnection(IPeripheralDriver Driver, IDisposable Connection, string Name, DeviceKind Kind);
 
@@ -134,8 +111,10 @@ internal sealed class TrayContext : ApplicationContext
     /// <summary>Devices found right now (or switched off by the user while present), in first-seen order.</summary>
     private List<string> PresentDeviceNames() => _devices.Where(d => d.Last is not null).Select(d => d.Name).ToList();
 
-    private string? LiveText(string deviceName) =>
-        _devices.FirstOrDefault(d => d.Name == deviceName)?.Last?.Percent is int percent ? $"{percent}%" : null;
+    private (string Text, bool Asleep)? LiveText(string deviceName) =>
+        _devices.FirstOrDefault(d => d.Name == deviceName) is { Last.Percent: int percent } device
+            ? ($"{percent}%", device.IsAsleep)
+            : null;
 
     private bool IsEnabled(string name) => !_settings.Devices.TryGetValue(name, out bool on) || on;
 
@@ -203,13 +182,13 @@ internal sealed class TrayContext : ApplicationContext
                 if (_settings.Devices.TryAdd(name, true)) _store.Save(_settings);
             }
             if (state.Kind == DeviceKind.Unknown) state.Kind = reading.Kind;   // the icon can be learned later
-            state.Record(reading.Status);
+            state.Record(reading.Status, DateTime.UtcNow);
         }
 
         // A device seen earlier that gave no reading this time counts as a miss. The HID++ device the user
         // switched off is not polled at all, so its silence says nothing: keep its last state.
         foreach (var missing in _devices.Where(d => !readings.ContainsKey(d.Name) && d.Name != _logitechDisabledName))
-            missing.Record(null);
+            missing.Record(null, DateTime.UtcNow);
 
         Render();
         NotifyLowBattery(readings);
@@ -304,7 +283,8 @@ internal sealed class TrayContext : ApplicationContext
         var present = _devices.Where(d => d.Last is not null).ToList();
         var items = present
             .Where(d => IsEnabled(d.Name))
-            .Select(d => new WidgetItem(d.Name, d.Kind, d.Last?.Percent, d.Last?.IsCharging ?? false))
+            .Select(d => new WidgetItem(d.Name, d.Kind, d.Last?.Percent,
+                !d.IsAsleep && (d.Last?.IsCharging ?? false), d.IsAsleep, d.SeenAt))
             .ToList();
 
         if (items.Count == 0)
@@ -318,7 +298,8 @@ internal sealed class TrayContext : ApplicationContext
         }
 
         string tooltip = string.Join("\n", items.Select(i =>
-            i.Percent is not int percent ? string.Format(Strings.Get("TooltipUnavailable"), i.Name)
+            i.Asleep ? string.Format(Strings.Get("TooltipAsleep"), i.Name, i.Percent, i.SeenAt.ToLocalTime().ToString("t"))
+            : i.Percent is not int percent ? string.Format(Strings.Get("TooltipUnavailable"), i.Name)
             : string.Format(Strings.Get(i.Charging ? "TooltipCharging" : "TooltipBattery"), i.Name, percent)));
         _widget.SetItems(items, tooltip);
         _trayIcon.Tooltip = tooltip;

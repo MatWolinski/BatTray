@@ -27,4 +27,5 @@
   <data name="MenuExit" xml:space="preserve"><value>Exit</value></data>
   <data name="PanelTrayIcon" xml:space="preserve"><value>Show tray icon</value></data>
   <data name="NotifyLowBattery" xml:space="preserve"><value>{0}: battery low ({1}%)</value></data>
+  <data name="TooltipAsleep" xml:space="preserve"><value>{0}: not connected, last {1}% at {2}</value></data>
 </root>

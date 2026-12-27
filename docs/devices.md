@@ -124,8 +124,8 @@ value, what the property does while the keyboard is asleep or disconnected, and 
 reported anywhere (assume unknown). A paired Logitech MX Master 2S showed no value for the same property.
 
 Windows keeps that value after the keyboard disconnects (88 % seen with the keyboard away, 2026-12-27). The
-property `{83DA6326-97A6-4088-9453-A1923F573B29} 15` on the device node was `False` then, so the app hides a
-device whose node says it is not connected. Its value while connected has not been probed, and nothing was
+property `{83DA6326-97A6-4088-9453-A1923F573B29} 15` on the device node was `False` then, so the app does not
+take a reading from a device whose node says it is not connected (one seen earlier stays grey). Its value while connected has not been probed, and nothing was
 probed for the headset.
 
 Over Bluetooth the keyboard shows up as HID interfaces with an **empty product name** (so it cannot be matched
