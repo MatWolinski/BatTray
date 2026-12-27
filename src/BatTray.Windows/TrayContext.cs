@@ -21,6 +21,7 @@ internal sealed class TrayContext : ApplicationContext
     private readonly TrayIcon _trayIcon = new();
     private Rectangle? _panelAnchor;       // where the tray icon was clicked; null = next to the widget
     private long _panelClosedAt;
+    private readonly LowBatteryAlert _lowBattery = new();
 
     private readonly List<DeviceState> _devices = new();                       // seen this session, first seen first
     // A device is present while it has a reading (Last); it is dropped after a few misses. The on/off choice per
@@ -211,6 +212,19 @@ internal sealed class TrayContext : ApplicationContext
             missing.Record(null);
 
         Render();
+        NotifyLowBattery(readings);
+    }
+
+    private void NotifyLowBattery(Dictionary<string, (DeviceKind Kind, DeviceStatus? Status)> readings)
+    {
+        var lines = new List<string>();
+        foreach (var (name, reading) in readings)
+        {
+            if (reading.Status is { } status && IsEnabled(name)
+                && _lowBattery.ShouldNotify(name, status, _settings.LowBatteryPercent))
+                lines.Add(string.Format(Strings.Get("NotifyLowBattery"), name, status.Percent));
+        }
+        if (lines.Count > 0) _trayIcon.Notify(string.Join("\n", lines));
     }
 
     private async Task ReadLogitechAsync(Dictionary<string, (DeviceKind, DeviceStatus?)> readings)

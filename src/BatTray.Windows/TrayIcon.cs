@@ -8,14 +8,38 @@ internal sealed class TrayIcon : IDisposable
 
     private readonly NotifyIcon _icon = new() { Icon = LoadIcon(), Text = "BatTray" };
 
+    private readonly System.Windows.Forms.Timer _hideAfterNotice = new() { Interval = 10_000 };
+    private bool _visible;
+
     /// <summary>Raised on a left or right click.</summary>
     public event Action? Clicked;
 
-    public TrayIcon() => _icon.MouseUp += (_, _) => Clicked?.Invoke();
+    public TrayIcon()
+    {
+        _icon.MouseUp += (_, _) => Clicked?.Invoke();
+        _icon.BalloonTipClosed += (_, _) => EndNotice();
+        _icon.BalloonTipClicked += (_, _) => EndNotice();
+        _hideAfterNotice.Tick += (_, _) => EndNotice();
+    }
 
     public bool Visible
     {
-        set => _icon.Visible = value;
+        set => _icon.Visible = _visible = value;
+    }
+
+    /// <summary>A Windows notification. It needs an icon, so a switched-off one is shown for as long as it lasts.</summary>
+    public void Notify(string text)
+    {
+        _icon.Visible = true;
+        _icon.ShowBalloonTip(10_000, "BatTray", text, ToolTipIcon.Warning);
+        _hideAfterNotice.Stop();
+        _hideAfterNotice.Start();
+    }
+
+    private void EndNotice()
+    {
+        _hideAfterNotice.Stop();
+        _icon.Visible = _visible;
     }
 
     public string Tooltip
@@ -30,5 +54,9 @@ internal sealed class TrayIcon : IDisposable
         return Icon.FromHandle(bitmap.GetHicon());   // one icon for the life of the process
     }
 
-    public void Dispose() => _icon.Dispose();   // also removes it from the notification area
+    public void Dispose()
+    {
+        _hideAfterNotice.Dispose();
+        _icon.Dispose();   // also removes it from the notification area
+    }
 }
