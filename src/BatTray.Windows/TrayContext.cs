@@ -230,7 +230,7 @@ internal sealed class TrayContext : ApplicationContext
         {
             if (reading.Status is { } status && IsEnabled(name)
                 && _lowBattery.ShouldNotify(name, status, _settings.LowBatteryPercent))
-                lines.Add(string.Format(Strings.Get("NotifyLowBattery"), name, status.Percent));
+                lines.Add(string.Format(Strings.Get("NotifyLowBattery"), _settings.DisplayName(name), status.Percent));
         }
         if (lines.Count > 0) _trayIcon.Notify(string.Join("\n", lines));
     }
@@ -312,7 +312,7 @@ internal sealed class TrayContext : ApplicationContext
         var present = _devices.Where(d => d.Last is not null).ToList();
         var items = present
             .Where(d => IsEnabled(d.Name))
-            .Select(d => new WidgetItem(d.Name, d.Kind, d.Last?.Percent,
+            .Select(d => new WidgetItem(_settings.DisplayName(d.Name), d.Kind, d.Last?.Percent,
                 !d.IsAsleep && (d.Last?.IsCharging ?? false), d.IsAsleep, d.SeenAt))
             .ToList();
 
