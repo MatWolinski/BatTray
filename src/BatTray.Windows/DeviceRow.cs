@@ -135,6 +135,14 @@ internal sealed class DeviceRow : Panel
         Leave += (_, _) => Commit();
     }
 
+    /// <summary>Escape drops the edit wherever the focus is within the row, not only in the name box.</summary>
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (!_editing || keyData != Keys.Escape) return base.ProcessCmdKey(ref msg, keyData);
+        Finish(null);
+        return true;
+    }
+
     /// <summary>Keeps a name still being edited, e.g. when the panel closes.</summary>
     public void Commit()
     {
@@ -194,7 +202,7 @@ internal sealed class DeviceRow : Panel
                 ForeColor = _fg,
                 Tag = icon,
             };
-            item.Click += (_, _) => Pick(icon);
+            item.Click += (_, _) => { Pick(icon); _editor.Focus(); };   // Enter then saves
             menu.Items.Add(item);
         }
         menu.Opening += (_, _) =>
