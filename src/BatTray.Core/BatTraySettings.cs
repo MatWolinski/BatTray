@@ -34,6 +34,19 @@ public sealed class BatTraySettings
         else Names[device] = name;
     }
 
+    /// <summary>Icons the user chose, by the name the device reports. Kept as text, so a value this version does not
+    /// know cannot make the whole file unreadable.</summary>
+    public Dictionary<string, string> Icons { get; set; } = new();
+
+    public DeviceIcon IconFor(string device) =>
+        Enum.TryParse(Icons.GetValueOrDefault(device), out DeviceIcon icon) && Enum.IsDefined(icon) ? icon : DeviceIcon.Auto;
+
+    public void SetIcon(string device, DeviceIcon icon)
+    {
+        if (icon == DeviceIcon.Auto) Icons.Remove(device);
+        else Icons[device] = icon.ToString();
+    }
+
     /// <summary>The order the user arranged devices in, by reported name.</summary>
     public List<string> Order { get; set; } = new();
 
@@ -64,6 +77,7 @@ public sealed class BatTraySettings
         Language = UiLanguage.Normalize(Language);
         Devices ??= new();
         Names ??= new();
+        Icons ??= new();
         Order ??= new();
         foreach (var device in Names.Keys.Where(k => string.IsNullOrWhiteSpace(Names[k])).ToList()) Names.Remove(device);
         return this;
