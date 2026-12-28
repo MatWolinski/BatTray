@@ -8,9 +8,9 @@ using BatTray.Core.Drivers.Hidpp;
 
 namespace BatTray.Windows;
 
-/// <summary>One device on the widget: its icon kind and charge (null = unavailable). An asleep one carries the
+/// <summary>One device on the widget: its icon (null = none) and charge (null = unavailable). An asleep one carries the
 /// reading from <c>SeenAt</c> (UTC).</summary>
-internal sealed record WidgetItem(string Name, DeviceKind Kind, int? Percent, bool Charging, bool Asleep, DateTime SeenAt);
+internal sealed record WidgetItem(string Name, DeviceGlyph? Glyph, int? Percent, bool Charging, bool Asleep, DateTime SeenAt);
 
 /// <summary>
 /// A small always-on-top overlay placed on the taskbar, just left of the notification area.
@@ -182,8 +182,6 @@ internal sealed class TaskbarWidget : Form
         _bitmap = bmp;
     }
 
-    private static bool HasGlyph(DeviceKind kind) => kind is DeviceKind.Mouse or DeviceKind.Keyboard or DeviceKind.Headset;
-
     private void RenderBitmap()
     {
         if (_placeholder || _items.Count == 0)
@@ -206,10 +204,8 @@ internal sealed class TaskbarWidget : Form
         // Whole pixels only: at a fractional DPI scale a later item would start mid-pixel, and the grid-fitted
         // text then renders differently from the first one.
         float iconGap = MathF.Round(6 * s), columnGap = MathF.Round(10 * s);
-        // Each icon gets a slot as wide as the icon itself (plus a pixel of margin), so the space between any
-        // icon and its number is the same, whatever the kind.
-        float SlotWidth(DeviceKind kind) => MathF.Round((kind == DeviceKind.Keyboard ? 18 : 13) * s);
-        float ItemWidth(WidgetItem item) => (HasGlyph(item.Kind) ? SlotWidth(item.Kind) + iconGap : 0) + textWidth;
+        float ItemWidth(WidgetItem item) =>
+            (item.Glyph is { } glyph ? DeviceGlyphs.SlotWidth(glyph, s) + iconGap : 0) + textWidth;
 
         // One row for one or two devices; from three on, two rows, so the widget stays narrow and does not
         // run over the application icons on the taskbar.
@@ -248,11 +244,11 @@ internal sealed class TaskbarWidget : Form
                         : fg;
 
                     float textX = x;
-                    if (HasGlyph(item.Kind))
+                    if (item.Glyph is { } glyph)
                     {
-                        float slot = SlotWidth(item.Kind);
+                        float slot = DeviceGlyphs.SlotWidth(glyph, s);
                         g.TranslateTransform(x, y);
-                        DrawDeviceGlyph(g, item.Kind, s, (int)rowHeight, accent, slot);
+                        DeviceGlyphs.Draw(g, glyph, s, (int)rowHeight, accent, slot);
                         g.ResetTransform();
                         textX += slot + iconGap;
                     }
@@ -267,56 +263,6 @@ internal sealed class TaskbarWidget : Form
 
         _bitmap?.Dispose();
         _bitmap = bmp;
-    }
-
-    /// <summary>Small outline icon of the device type, centred in a slot <paramref name="width"/> pixels wide.</summary>
-    private static void DrawDeviceGlyph(Graphics g, DeviceKind kind, float s, int h, Color color, float width)
-    {
-        using var pen = new Pen(color, Math.Max(1f, 1.3f * s)) { LineJoin = LineJoin.Round };
-        float cx = width / 2f, top = (h - 16 * s) / 2f;   // centred in the icon's own slot
-
-        switch (kind)
-        {
-            case DeviceKind.Mouse:
-            {
-                var body = new RectangleF(cx - 5.5f * s, top, 11 * s, 16 * s);
-                using var path = RoundedRect(body, 5 * s);
-                g.DrawPath(pen, path);
-                g.DrawLine(pen, cx, body.Top, cx, body.Top + 6 * s);                       // button split
-                g.DrawLine(pen, body.Left, body.Top + 6 * s, body.Right, body.Top + 6 * s);
-                break;
-            }
-            case DeviceKind.Keyboard:
-            {
-                var body = new RectangleF(cx - 8 * s, top + 3.5f * s, 16 * s, 9 * s);
-                using var path = RoundedRect(body, 1.5f * s);
-                g.DrawPath(pen, path);
-                g.DrawLine(pen, cx - 5 * s, body.Top + 3 * s, cx + 5 * s, body.Top + 3 * s);
-                g.DrawLine(pen, cx - 4 * s, body.Top + 6 * s, cx + 4 * s, body.Top + 6 * s);
-                break;
-            }
-            case DeviceKind.Headset:
-            {
-                // 13 wide like the mouse, so the icon-to-number gap matches the other kinds.
-                g.DrawArc(pen, cx - 5.5f * s, top + 0.5f * s, 11 * s, 12 * s, 180, 180);   // headband
-                using var cup = new SolidBrush(color);
-                g.FillRectangle(cup, cx - 6.5f * s, top + 6.5f * s, 3 * s, 7 * s);
-                g.FillRectangle(cup, cx + 3.5f * s, top + 6.5f * s, 3 * s, 7 * s);
-                break;
-            }
-        }
-    }
-
-    private static GraphicsPath RoundedRect(RectangleF r, float radius)
-    {
-        float d = Math.Min(radius * 2, Math.Min(r.Width, r.Height));
-        var path = new GraphicsPath();
-        path.AddArc(r.Left, r.Top, d, d, 180, 90);
-        path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
-        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-        path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
     }
 
     /// <summary>Places the overlay next to the tray, shows or hides it, and pushes the bitmap.</summary>

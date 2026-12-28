@@ -128,7 +128,7 @@ internal sealed class TrayContext : ApplicationContext
 
     private void OpenPanel()
     {
-        _panel = new SettingsPanel(_settings, PresentDeviceNames(), LiveText, ApplySettings,
+        _panel = new SettingsPanel(_settings, PresentDeviceNames(), LiveText, KindOf, ApplySettings,
             refresh: () => _ = RefreshFromPanelAsync(), exit: ExitThread,
             _newerVersion, _updating, update: () => _ = UpdateAsync());
         _panel.FormClosed += (_, _) => (_panel, _panelClosedAt) = (null, Environment.TickCount64);
@@ -142,6 +142,9 @@ internal sealed class TrayContext : ApplicationContext
         _devices.FirstOrDefault(d => d.Name == deviceName) is { Last.Percent: int percent } device
             ? ($"{percent}%", device.IsAsleep)
             : null;
+
+    private DeviceKind KindOf(string deviceName) =>
+        _devices.FirstOrDefault(d => d.Name == deviceName)?.Kind ?? DeviceKind.Unknown;
 
     private bool IsEnabled(string name) => !_settings.Devices.TryGetValue(name, out bool on) || on;
 
@@ -311,7 +314,8 @@ internal sealed class TrayContext : ApplicationContext
         var items = _settings.Sorted(present.Select(d => d.Name))
             .Where(IsEnabled)
             .Select(name => present.First(d => d.Name == name))
-            .Select(d => new WidgetItem(_settings.DisplayName(d.Name), d.Kind, d.Last?.Percent,
+            .Select(d => new WidgetItem(_settings.DisplayName(d.Name),
+                DeviceIcons.Resolve(_settings.IconFor(d.Name), d.Kind), d.Last?.Percent,
                 !d.IsAsleep && (d.Last?.IsCharging ?? false), d.IsAsleep, d.SeenAt))
             .ToList();
 

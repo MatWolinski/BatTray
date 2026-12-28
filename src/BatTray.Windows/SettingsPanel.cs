@@ -23,7 +23,7 @@ internal sealed class SettingsPanel : Form
     private bool _ready;
 
     public SettingsPanel(BatTraySettings settings, IReadOnlyList<string> deviceNames, Func<string, (string Text, bool Asleep)?> liveText,
-        Action changed, Action refresh, Action exit,
+        Func<string, DeviceKind> kindOf, Action changed, Action refresh, Action exit,
         string? newerVersion, bool updating, Action update)
     {
         _settings = settings;
@@ -89,7 +89,10 @@ internal sealed class SettingsPanel : Form
                 toggle: value => { _settings.Devices[device] = value; _changed(); },
                 live: liveText(device),
                 name: () => _settings.DisplayName(device),
-                rename: name => { _settings.Rename(device, name); _changed(); })
+                rename: name => { _settings.Rename(device, name); _changed(); },
+                kind: kindOf(device),
+                icon: () => _settings.IconFor(device),
+                setIcon: value => { _settings.SetIcon(device, value); _changed(); })
             {
                 Location = new Point(0, i * rowHeight),
                 Tag = device,

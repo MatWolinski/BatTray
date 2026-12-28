@@ -1,9 +1,11 @@
+using BatTray.Core;
+
 namespace BatTray.Windows;
 
 /// <summary>
 /// One device in the settings panel: an on/off box, the live percentage and a pencil. The pencil turns the row into
-/// a name editor with arrows to move the device, and buttons to keep the new name, drop it, or go back to the
-/// reported one.
+/// an icon picker and a name editor with arrows to move the device, and buttons to keep the changes, drop them, or go back to the
+/// reported name.
 /// </summary>
 internal sealed class DeviceRow : Panel
 {
@@ -15,6 +17,14 @@ internal sealed class DeviceRow : Panel
     private readonly ToolTip _tips;
     private readonly Func<string> _name;
     private readonly Action<string> _rename;
+    private readonly Button _iconButton;
+    private readonly ContextMenuStrip _iconMenu;
+    private readonly DeviceKind _kind;
+    private readonly Func<DeviceIcon> _icon;
+    private readonly Action<DeviceIcon> _setIcon;
+    private readonly float _scale;
+    private readonly Color _fg;
+    private DeviceIcon _picked;   // kept only if the edit is accepted
     private bool _editing;
 
     /// <summary>Raised by the arrows: -1 up, +1 down.</summary>
@@ -23,9 +33,11 @@ internal sealed class DeviceRow : Panel
     /// <param name="name">The name to show now.</param>
     /// <param name="rename">Stores a new name; an empty one restores the reported name.</param>
     public DeviceRow(Size size, float scale, ToolTip tips, Color back, Color fg, Color muted, Color field,
-        bool on, Action<bool> toggle, (string Text, bool Asleep)? live, Func<string> name, Action<string> rename)
+        bool on, Action<bool> toggle, (string Text, bool Asleep)? live, Func<string> name, Action<string> rename,
+        DeviceKind kind, Func<DeviceIcon> icon, Action<DeviceIcon> setIcon)
     {
         (_tips, _name, _rename) = (tips, name, rename);
+        (_kind, _icon, _setIcon, _scale, _fg) = (kind, icon, setIcon, scale, fg);
         Size = size;
         Margin = new Padding(0);
         BackColor = back;
@@ -84,16 +96,26 @@ internal sealed class DeviceRow : Panel
         _editButtons.Add(IconButton("\uE74D", "PanelResetName", () => Finish("")));
 
         int editorWidth = size.Width - button * _editButtons.Count;
+        _iconMenu = BuildIconMenu(back, field);
+        _iconButton = IconButton("", "PanelIcon", () => _iconMenu.Show(_iconButton!, new Point(0, size.Height)));
+        _iconButton.Location = Point.Empty;
+        _iconButton.Visible = false;
+        Disposed += (_, _) =>
+        {
+            foreach (ToolStripItem item in _iconMenu.Items) item.Image?.Dispose();
+            _iconMenu.Dispose();
+            _iconButton.Image?.Dispose();
+        };
         _editor = new TextBox
         {
-            Width = editorWidth - (int)(4 * scale),
+            Width = editorWidth - button - (int)(4 * scale),
             BorderStyle = BorderStyle.FixedSingle,
             BackColor = field,
             ForeColor = fg,
             MaxLength = 40,
             Visible = false,
         };
-        _editor.Location = new Point(0, Math.Max(0, (size.Height - _editor.Height) / 2));
+        _editor.Location = new Point(button, Math.Max(0, (size.Height - _editor.Height) / 2));
         _editor.KeyDown += (_, e) =>
         {
             if (e.KeyCode is not (Keys.Enter or Keys.Escape)) return;
@@ -101,7 +123,7 @@ internal sealed class DeviceRow : Panel
             Finish(e.KeyCode == Keys.Enter ? _editor.Text : null);
         };
 
-        Controls.AddRange(new Control[] { _box, _editor, _pencil, _value });
+        Controls.AddRange(new Control[] { _box, _iconButton, _editor, _pencil, _value });
         for (int i = 0; i < _editButtons.Count; i++)
         {
             _editButtons[i].Location = new Point(editorWidth + i * button, 0);
@@ -122,6 +144,7 @@ internal sealed class DeviceRow : Panel
     private void BeginEdit()
     {
         _editor.Text = _name();
+        Pick(_icon());
         SetEditing(true);
         _editor.Focus();
         _editor.SelectAll();
@@ -134,14 +157,65 @@ internal sealed class DeviceRow : Panel
         SetEditing(false);
         if (newName is null) return;
         _rename(newName);
+        _setIcon(_picked);
         _box.Text = _name();
     }
 
     private void SetEditing(bool editing)
     {
         _editing = editing;
-        _editor.Visible = editing;
+        _editor.Visible = _iconButton.Visible = editing;
         foreach (var b in _editButtons) b.Visible = editing;
         _box.Visible = _pencil.Visible = _value.Visible = !editing;
+    }
+
+    private void Pick(DeviceIcon icon)
+    {
+        _picked = icon;
+        var old = _iconButton.Image;
+        _iconButton.Image = DeviceGlyphs.Picture(DeviceIcons.Resolve(icon, _kind), _scale, _fg);
+        old?.Dispose();
+    }
+
+    private ContextMenuStrip BuildIconMenu(Color back, Color highlight)
+    {
+        var menu = new ContextMenuStrip
+        {
+            BackColor = back,
+            ForeColor = _fg,
+            ImageScalingSize = new Size((int)MathF.Round(18 * _scale), (int)MathF.Round(18 * _scale)),
+            Renderer = new ToolStripProfessionalRenderer(new MenuColors(back, highlight)),
+        };
+        foreach (var icon in Enum.GetValues<DeviceIcon>())
+        {
+            var item = new ToolStripMenuItem(Strings.Get("Icon" + icon))
+            {
+                Image = DeviceGlyphs.Picture(DeviceIcons.Resolve(icon, _kind), _scale, _fg),
+                ForeColor = _fg,
+                Tag = icon,
+            };
+            item.Click += (_, _) => Pick(icon);
+            menu.Items.Add(item);
+        }
+        menu.Opening += (_, _) =>
+        {
+            foreach (ToolStripMenuItem item in menu.Items) item.Checked = (DeviceIcon)item.Tag! == _picked;
+        };
+        return menu;
+    }
+
+    /// <summary>The panel's colours for the menu, so its text stays readable in the dark theme.</summary>
+    private sealed class MenuColors(Color back, Color highlight) : ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground => back;
+        public override Color ImageMarginGradientBegin => back;
+        public override Color ImageMarginGradientMiddle => back;
+        public override Color ImageMarginGradientEnd => back;
+        public override Color MenuBorder => highlight;
+        public override Color MenuItemBorder => highlight;
+        public override Color MenuItemSelected => highlight;
+        public override Color CheckBackground => highlight;
+        public override Color CheckSelectedBackground => highlight;
+        public override Color CheckPressedBackground => highlight;
     }
 }

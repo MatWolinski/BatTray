@@ -35,4 +35,12 @@
   <data name="PanelResetName" xml:space="preserve"><value>Restore the original name</value></data>
   <data name="PanelMoveUp" xml:space="preserve"><value>Move up</value></data>
   <data name="PanelMoveDown" xml:space="preserve"><value>Move down</value></data>
+  <data name="PanelIcon" xml:space="preserve"><value>Icon</value></data>
+  <data name="IconAuto" xml:space="preserve"><value>Automatic</value></data>
+  <data name="IconMouse" xml:space="preserve"><value>Mouse</value></data>
+  <data name="IconKeyboard" xml:space="preserve"><value>Keyboard</value></data>
+  <data name="IconHeadset" xml:space="preserve"><value>Headset</value></data>
+  <data name="IconGamepad" xml:space="preserve"><value>Gamepad</value></data>
+  <data name="IconSpeaker" xml:space="preserve"><value>Speaker</value></data>
+  <data name="IconNone" xml:space="preserve"><value>No icon</value></data>
 </root>
