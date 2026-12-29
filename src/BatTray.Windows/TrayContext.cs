@@ -15,8 +15,11 @@ internal sealed class TrayContext : ApplicationContext
     private readonly BatTraySettings _settings;
     private readonly System.Windows.Forms.Timer _timer;
     private readonly TaskbarWidget _widget;
-    // Device and wake events come in bursts, and devices need a moment to answer: read once, a little later.
-    private readonly System.Windows.Forms.Timer _soon = new() { Interval = 3000 };
+    // Device and wake events come in bursts, and devices need a moment to answer: read a little later. After a wake
+    // or unlock a mouse may answer only once it is moved, so read a few times: about 3, 10 and 30 seconds after.
+    private static readonly int[] WakeDelays = { 3000, 7000, 20000 };
+    private int _wakeStep = WakeDelays.Length - 1;   // past the last step: a single read
+    private readonly System.Windows.Forms.Timer _soon = new();
     private SettingsPanel? _panel;
     private readonly TrayIcon _trayIcon = new();
     private Rectangle? _panelAnchor;       // where the tray icon was clicked; null = next to the widget
@@ -64,10 +67,16 @@ internal sealed class TrayContext : ApplicationContext
         _soon.Tick += async (_, _) =>
         {
             _soon.Stop();
+            if (_wakeStep < WakeDelays.Length - 1)
+            {
+                _soon.Interval = WakeDelays[++_wakeStep];
+                _soon.Start();   // before the read, so an event arriving during it can start over
+            }
             await RefreshAsync();
         };
         _widget.DevicesChanged += RefreshSoon;
         SystemEvents.PowerModeChanged += OnPowerModeChanged;
+        SystemEvents.SessionSwitch += OnSessionSwitch;
         _ = CheckForUpdateAsync();
         _ = RefreshAsync();
         SelfUpdate.CleanUp(Environment.ProcessPath!);
@@ -84,12 +93,24 @@ internal sealed class TrayContext : ApplicationContext
     private void RefreshSoon()
     {
         _soon.Stop();
+        _soon.Interval = WakeDelays[0];
         _soon.Start();
+    }
+
+    private void RefreshAfterWake()
+    {
+        _wakeStep = 0;
+        RefreshSoon();
     }
 
     private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
     {
-        if (e.Mode == PowerModes.Resume) RefreshSoon();
+        if (e.Mode == PowerModes.Resume) RefreshAfterWake();
+    }
+
+    private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
+    {
+        if (e.Reason == SessionSwitchReason.SessionUnlock) RefreshAfterWake();
     }
 
     private async Task UpdateAsync()
@@ -342,7 +363,8 @@ internal sealed class TrayContext : ApplicationContext
         if (disposing)
         {
             _showSettingsWait.Unregister(null);
-            SystemEvents.PowerModeChanged -= OnPowerModeChanged;   // a static event
+            SystemEvents.PowerModeChanged -= OnPowerModeChanged;   // static events
+            SystemEvents.SessionSwitch -= OnSessionSwitch;
             _soon.Dispose();
             _timer.Dispose();
             _panel?.Dispose();

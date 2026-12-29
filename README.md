@@ -70,8 +70,8 @@ Settings are stored in `%APPDATA%\BatTray\settings.json`.
   device has been charged.
 - A device that stops answering (asleep or switched off) stays in grey with its last reading for up to 12 hours.
   The tooltip says when that was.
-- Devices are read at the set interval, and also a few seconds after the computer wakes up or a device is plugged
-  in or removed.
+- Devices are read at the set interval, a few seconds after a device is plugged in or removed, and about 3, 10 and 30
+  seconds after the computer wakes up or is unlocked.
 - When no device is shown, the widget turns into a small dinosaur, so the panel is always reachable.
 - If "start with Windows" points to a missing file or an older version, running BatTray (for example after
   moving its folder or unzipping a newer one) fixes the path and tells you. The Start menu entry follows the same
